@@ -1,0 +1,113 @@
+
+import asyncio
+import json
+import logging
+import os
+import time
+
+from aiokafka import AIOKafkaConsumer
+from dotenv import load_dotenv
+
+from processor.database import (
+    create_pool,
+    process_batch,
+)
+from processor.transformations import transform_event
+
+
+load_dotenv()
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+)
+
+logger = logging.getLogger(__name__)
+
+
+async def run_processor():
+
+    pool = await create_pool()
+
+    consumer = AIOKafkaConsumer(
+        os.environ["KAFKA_RAW_TOPIC"],
+        bootstrap_servers=os.environ[
+            "KAFKA_BOOTSTRAP_SERVERS"
+        ],
+        group_id=os.environ[
+            "KAFKA_CONSUMER_GROUP"
+        ],
+        auto_offset_reset="earliest",
+        enable_auto_commit=False,
+        value_deserializer=lambda value: json.loads(
+            value.decode("utf-8")
+        ),
+        max_poll_records=500,
+    )
+
+    total_processed = 0
+    total_duplicates = 0
+
+    try:
+        await consumer.start()
+
+        logger.info("Analytics consumer started")
+
+        while True:
+
+            records = await consumer.getmany(
+                timeout_ms=1000,
+                max_records=500,
+            )
+
+            events = []
+
+            for partition, messages in records.items():
+                for message in messages:
+                    events.append(
+                        transform_event(message.value)
+                    )
+
+            if not events:
+                continue
+
+            start = time.perf_counter()
+
+            processed, duplicates = await process_batch(
+                pool,
+                events,
+            )
+
+            # Commit Kafka offsets only after the
+            # database transaction succeeds.
+            await consumer.commit()
+
+            elapsed = time.perf_counter() - start
+
+            total_processed += processed
+            total_duplicates += duplicates
+
+            logger.info(
+                "Batch=%d | Processed=%d | "
+                "Duplicates=%d | Total=%d | "
+                "Total duplicates=%d | "
+                "Batch time=%.2f ms",
+                len(events),
+                processed,
+                duplicates,
+                total_processed,
+                total_duplicates,
+                elapsed * 1000,
+            )
+
+    finally:
+        await consumer.stop()
+        await pool.close()
+
+
+if __name__ == "__main__":
+    try:
+        asyncio.run(run_processor())
+
+    except KeyboardInterrupt:
+        logger.info("Processor stopped")
