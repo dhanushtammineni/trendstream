@@ -1,0 +1,38 @@
+﻿version: 2
+
+models:
+  - name: stg_posts
+    description: Deduplicated Bluesky posts
+    columns:
+      - name: event_id
+        tests:
+          - unique
+          - not_null
+      - name: event_time
+        tests:
+          - not_null
+      - name: did
+        tests:
+          - not_null
+
+  - name: fct_hourly_posts
+    columns:
+      - name: hour_start
+        tests:
+          - unique
+          - not_null
+      - name: total_posts
+        tests:
+          - not_null
+
+  - name: fct_hashtag_trends
+    columns:
+      - name: hashtag
+        tests:
+          - not_null
+
+  - name: fct_language_distribution
+    columns:
+      - name: language
+        tests:
+          - not_null

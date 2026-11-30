@@ -1,0 +1,19 @@
+
+name: trendstream
+version: '1.0.0'
+config-version: 2
+
+profile: trendstream
+
+model-paths: ["models"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+models:
+  trendstream:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table
