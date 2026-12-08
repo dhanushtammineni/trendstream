@@ -1,196 +1,200 @@
-
 import asyncio
 import json
 import logging
+import signal
 import time
+from dataclasses import dataclass
 
 import websockets
-
+from aiokafka.errors import KafkaError
 from websockets.exceptions import WebSocketException
 
+from ingestor.checkpoint import Checkpoint, replay_url, valid_cursor
 from ingestor.config import (
+    CHECKPOINT_PATH,
+    DLQ_TOPIC,
     JETSTREAM_URL,
     RAW_TOPIC,
-    DLQ_TOPIC,
+    REPLAY_OVERLAP_US,
 )
-from ingestor.producer import create_producer
 from ingestor.metrics import IngestionMetrics
+from ingestor.producer import create_producer
 
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(message)s",
-)
-
+logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger(__name__)
 
 QUEUE_SIZE = 5000
 BATCH_SIZE = 100
 REPORT_INTERVAL = 5
+PUBLISH_ATTEMPTS = 5
+PUBLISH_TIMEOUT = 60
+DRAIN_TIMEOUT = 30
+STOP_TIMEOUT = 5
 
 
-def parse_event(message):
-    event = json.loads(message)
+@dataclass(frozen=True)
+class PendingEvent:
+    topic: str
+    value: dict
+    key: str
+    received_at: float
+    cursor: int | None
 
+
+def validate_event(event):
     if not isinstance(event, dict):
-        raise ValueError("Event must be a dictionary")
+        raise ValueError("Event must be an object")
 
-    if event.get("kind") != "commit":
+    kind = event.get("kind")
+    if kind in ("account", "identity", "sync"):
         return None
+    if kind != "commit":
+        raise ValueError("Invalid event kind")
 
     commit = event.get("commit")
-
     if not isinstance(commit, dict):
         raise ValueError("Invalid commit")
 
-    if commit.get("collection") != "app.bsky.feed.post":
-        return None
-
-    if commit.get("operation") != "create":
+    collection = commit.get("collection")
+    operation = commit.get("operation")
+    if not isinstance(collection, str) or not collection:
+        raise ValueError("Invalid collection")
+    if operation not in ("create", "update", "delete"):
+        raise ValueError("Invalid operation")
+    if collection != "app.bsky.feed.post" or operation != "create":
         return None
 
     record = commit.get("record")
-
-    if not isinstance(record, dict):
-        raise ValueError("Invalid record")
-
-    if not isinstance(record.get("text"), str):
-        raise ValueError("Invalid post text")
-
+    if not isinstance(record, dict) or not isinstance(record.get("text"), str):
+        raise ValueError("Invalid post record")
     if not isinstance(event.get("did"), str) or not event["did"]:
         raise ValueError("Missing DID")
-
     if not isinstance(commit.get("rkey"), str) or not commit["rkey"]:
         raise ValueError("Missing record key")
-
-    if not isinstance(event.get("time_us"), int):
+    if not valid_cursor(event.get("time_us")):
         raise ValueError("Invalid timestamp")
+
+    # Both downstream consumers iterate these optional fields.
+    for field in ("tags", "langs", "facets"):
+        if record.get(field) is not None and not isinstance(record[field], list):
+            raise ValueError(f"Invalid {field}")
+    for facet in record.get("facets") or []:
+        if not isinstance(facet, dict):
+            raise ValueError("Invalid facet")
+        features = facet.get("features")
+        if features is not None and (
+            not isinstance(features, list)
+            or any(not isinstance(feature, dict) for feature in features)
+        ):
+            raise ValueError("Invalid facet features")
 
     return event
 
 
-async def receive_events(queue, metrics):
+def reject_json_constant(value):
+    raise ValueError(f"Invalid JSON constant: {value}")
+
+
+def route_message(message, metrics):
+    received_at = time.monotonic()
+    metrics.received += 1
+    cursor = None
+    try:
+        decoded = json.loads(message, parse_constant=reject_json_constant)
+        if isinstance(decoded, dict) and valid_cursor(decoded.get("time_us")):
+            cursor = decoded["time_us"]
+        event = validate_event(decoded)
+    except (ValueError, RecursionError) as exc:
+        metrics.malformed += 1
+        raw = message.decode("utf-8", errors="replace") if isinstance(message, bytes) else message
+        return PendingEvent(DLQ_TOPIC, {"error": str(exc), "raw_message": raw},
+                            "invalid-event", received_at, cursor)
+
+    if event is None:
+        metrics.skipped += 1
+        return None
+    return PendingEvent(RAW_TOPIC, event, event["did"], received_at, cursor)
+
+
+async def receive_events(queue, metrics, checkpoint):
     retry_delay = 1
 
     while True:
+        url = replay_url(JETSTREAM_URL, checkpoint.cursor, REPLAY_OVERLAP_US)
         try:
             async with websockets.connect(
-                JETSTREAM_URL,
-                ping_interval=20,
-                ping_timeout=20,
-                open_timeout=15,
+                url, ping_interval=20, ping_timeout=20, open_timeout=15, close_timeout=2,
             ) as websocket:
-
-                logger.info("Connected to Jetstream")
+                logger.info("Connected to Jetstream (checkpoint time_us=%s)", checkpoint.cursor)
 
                 async for message in websocket:
-                    received_at = time.monotonic()
-
-                    metrics.received += 1
                     retry_delay = 1
+                    pending = route_message(message, metrics)
+                    if pending is not None:
+                        await queue.put(pending)
 
-                    try:
-                        event = parse_event(message)
+        except (WebSocketException, OSError, TimeoutError) as exc:
+            logger.warning("Jetstream disconnected (%s)", type(exc).__name__)
 
-                    except (ValueError, TypeError) as exc:
-                        metrics.malformed += 1
-
-                        raw = (
-                            message.decode(
-                                "utf-8", errors="replace"
-                            )
-                            if isinstance(message, bytes)
-                            else message
-                        )
-
-                        await queue.put((
-                            DLQ_TOPIC,
-                            {
-                                "error": str(exc),
-                                "raw_message": raw,
-                            },
-                            "invalid-event",
-                            received_at,
-                        ))
-
-                        continue
-
-                    if event is None:
-                        metrics.skipped += 1
-                        continue
-
-                    await queue.put((
-                        RAW_TOPIC,
-                        event,
-                        event["did"],
-                        received_at,
-                    ))
-
-        except (
-            WebSocketException,
-            OSError,
-            asyncio.TimeoutError,
-        ) as exc:
-            logger.warning("Connection error: %s", exc)
-
+        # Finish the previous connection's accepted work before choosing a cursor.
+        await queue.join()
         metrics.reconnections += 1
-
-        logger.info(
-            "Reconnecting in %d seconds",
-            retry_delay,
-        )
-
+        logger.info("Reconnecting in %d seconds", retry_delay)
         await asyncio.sleep(retry_delay)
         retry_delay = min(retry_delay * 2, 60)
 
 
-async def publish_events(queue, producer, metrics):
+async def deliver(producer, batch, metrics):
+    pending = batch
+    for attempt in range(PUBLISH_ATTEMPTS):
+        failed = []
+        sends = []
+        async with asyncio.timeout(PUBLISH_TIMEOUT):
+            for item in pending:
+                try:
+                    future = await producer.send(item.topic, value=item.value, key=item.key)
+                except KafkaError as exc:
+                    failed.append(item)
+                    logger.warning("Kafka enqueue failed (%s)", type(exc).__name__)
+                else:
+                    sends.append((item, future))
 
+            results = await asyncio.gather(
+                *(future for _, future in sends), return_exceptions=True,
+            )
+            for (item, _), result in zip(sends, results):
+                if isinstance(result, KafkaError):
+                    failed.append(item)
+                    logger.warning("Kafka delivery failed (%s)", type(result).__name__)
+                elif isinstance(result, BaseException):
+                    raise result
+                elif item.topic == RAW_TOPIC:
+                    metrics.record_published(item.received_at)
+
+        if not failed:
+            return
+        metrics.failed += len(failed)
+        pending = failed
+        if attempt + 1 < PUBLISH_ATTEMPTS:
+            await asyncio.sleep(2**attempt)
+
+    raise RuntimeError("Kafka retry limit reached; restart to replay from the durable checkpoint")
+
+
+async def publish_events(queue, producer, metrics, checkpoint):
     while True:
         batch = [await queue.get()]
-
         while len(batch) < BATCH_SIZE:
             try:
                 batch.append(queue.get_nowait())
             except asyncio.QueueEmpty:
                 break
 
-        futures = []
-
-        for topic, event, key, received_at in batch:
-            try:
-                future = await producer.send(
-                    topic,
-                    value=event,
-                    key=key,
-                )
-
-                futures.append((
-                    future,
-                    topic,
-                    received_at,
-                ))
-
-            except Exception:
-                metrics.failed += 1
-                logger.exception("Failed to enqueue Kafka event")
-                queue.task_done()
-
-        results = await asyncio.gather(
-            *(item[0] for item in futures),
-            return_exceptions=True,
-        )
-
-        for result, item in zip(results, futures):
-            _, topic, received_at = item
-
-            if isinstance(result, BaseException):
-                metrics.failed += 1
-                logger.error("Delivery failed: %s", result)
-
-            elif topic == RAW_TOPIC:
-                metrics.record_published(received_at)
-
+        await deliver(producer, batch, metrics)
+        cursor = max((item.cursor for item in batch if item.cursor is not None), default=None)
+        await asyncio.to_thread(checkpoint.advance, cursor)
+        for _ in batch:
             queue.task_done()
 
 
@@ -200,52 +204,73 @@ async def report_metrics(queue, metrics):
         metrics.report(queue.qsize())
 
 
-async def ingest():
+async def drain(queue, publisher):
+    joined = asyncio.create_task(queue.join())
+    try:
+        done, _ = await asyncio.wait(
+            (joined, publisher), timeout=DRAIN_TIMEOUT, return_when=asyncio.FIRST_COMPLETED,
+        )
+        if publisher in done:
+            publisher.result()
+        if joined not in done:
+            logger.warning("Shutdown drain timed out; restart to replay from the durable checkpoint")
+    finally:
+        joined.cancel()
+        await asyncio.gather(joined, return_exceptions=True)
+
+
+async def ingest(stop=None):
+    checkpoint = Checkpoint(CHECKPOINT_PATH)
     queue = asyncio.Queue(maxsize=QUEUE_SIZE)
     metrics = IngestionMetrics()
-
     producer = create_producer()
-    await producer.start()
-
-    receiver = asyncio.create_task(
-        receive_events(queue, metrics)
-    )
-
-    publisher = asyncio.create_task(
-        publish_events(queue, producer, metrics)
-    )
-
-    reporter = asyncio.create_task(
-        report_metrics(queue, metrics)
-    )
-
+    tasks = []
     try:
-        await asyncio.gather(
-            receiver,
-            publisher,
-            reporter,
-        )
+        await producer.start()
+        receiver = asyncio.create_task(receive_events(queue, metrics, checkpoint))
+        publisher = asyncio.create_task(publish_events(queue, producer, metrics, checkpoint))
+        reporter = asyncio.create_task(report_metrics(queue, metrics))
+        tasks = [receiver, publisher, reporter]
+        if stop is not None:
+            tasks.append(asyncio.create_task(stop.wait()))
 
+        try:
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in done:
+                task.result()
+        finally:
+            receiver.cancel()
+            await asyncio.gather(receiver, return_exceptions=True)
+            if not publisher.done():
+                await drain(queue, publisher)
     finally:
-        for task in (receiver, publisher, reporter):
+        for task in tasks:
             task.cancel()
-
-        await asyncio.gather(
-            receiver,
-            publisher,
-            reporter,
-            return_exceptions=True,
-        )
-
-        await producer.stop()
-
+        await asyncio.gather(*tasks, return_exceptions=True)
+        try:
+            await asyncio.wait_for(producer.stop(), STOP_TIMEOUT)
+        except TimeoutError:
+            logger.warning("Kafka producer stop timed out")
         metrics.report(queue.qsize())
-        logger.info("Ingestion stopped")
+
+
+async def main():
+    # asyncio.run handles Ctrl+C on Windows and Unix by cancelling the main task.
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    try:
+        loop.add_signal_handler(signal.SIGTERM, stop.set)
+    except NotImplementedError:
+        await ingest()
+    else:
+        try:
+            await ingest(stop)
+        finally:
+            loop.remove_signal_handler(signal.SIGTERM)
 
 
 if __name__ == "__main__":
     try:
-        asyncio.run(ingest())
-
+        asyncio.run(main())
     except KeyboardInterrupt:
         logger.info("Stopped by user")

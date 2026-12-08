@@ -1,0 +1,69 @@
+# TrendStream contributor guide
+
+## Architecture
+
+- `ingestor` reads the legacy Bluesky Jetstream WebSocket. It sends post creates
+  to the raw Kafka topic, sends malformed frames to the DLQ, and skips other
+  supported event types. A bounded FIFO queue provides backpressure and a single
+  publisher schedules Kafka sends in batches.
+- `processor` consumes the raw topic, aggregates posts, languages, hashtags and
+  active users by UTC minute, and commits Kafka offsets after the PostgreSQL
+  transaction. The transaction deduplicates on DID, collection and record key.
+- `archive` uses a separate Kafka consumer group and writes hour-partitioned
+  Parquet before committing offsets. Kafka replay can duplicate archive rows.
+  The dbt staging model deduplicates by event ID, and its marts run in DuckDB.
+- `docker-compose.yml` runs Kafka 3.9.0 in KRaft mode and PostgreSQL 16. Host
+  clients use loopback ports 9092 and 5433. Kafka auto-topic creation is disabled.
+
+## Ingestion recovery
+
+The legacy `/subscribe` endpoint uses a Unix-microsecond `cursor` query parameter
+and `time_us` event timestamps. A URL with no cursor starts at the live tail.
+The checkpoint stores the highest accepted timestamp from acknowledged batches.
+On reconnect, the receiver drains accepted work and requests the saved cursor
+minus `CHECKPOINT_REWIND_SECONDS` (default 5). Keep repeated subscription filters
+and allow overlap to reach downstream consumers. Replay depends on the server's
+retained history and timestamp ordering. The v2 sequence-based protocol has
+different cursor semantics.
+
+A batch must receive all required raw and DLQ acknowledgements before the
+checkpoint can advance. Skipped frames and malformed frames without a valid
+timestamp do not supply a cursor. Kafka send or acknowledgement errors retry
+the affected records with capped attempts and exponential delays. If retries
+are exhausted, delivery times out, or the checkpoint cannot be written, the
+pipeline exits and leaves the last durable cursor as its restart position.
+Ctrl+C stops intake and gives the publisher up to 30 seconds to drain queued
+work. SIGTERM requests the same drain on platforms with asyncio signal handlers.
+
+The default `CHECKPOINT_PATH` is
+`checkpoints/jetstream.checkpoint.json`. Run one ingestor per checkpoint file.
+Use a separate checkpoint when changing the subscription or topic destination.
+Place custom checkpoint files and temporary files in ignored storage. A corrupt
+checkpoint fails startup for operator review. Timestamp replay is at least once
+within available Jetstream history, with a duplicate window after rewinds,
+crashes and uncertain acknowledgements. A first-run crash before the first
+checkpoint can create a gap unless the configured URL includes a starting cursor.
+
+Sources: [Legacy Jetstream subscription parameters](https://github.com/bluesky-social/jetstream-legacy#consuming-jetstream)
+and [Bluesky Jetstream protocol docs](https://bsky.network/docs/jetstream/).
+
+## Development
+
+- Use Python 3.11 and the project `.venv`. Run Python modules from the repository
+  root. Keep dependency caches and generated data under ignored paths on K.
+- Start from `.env.example`. Keep `.env`, credentials, checkpoints and collected
+  data out of source control and tool output. Preserve existing Docker volumes.
+- Run `.venv\Scripts\python.exe -B -m unittest discover -s tests -v` on Windows.
+  Tests use temporary paths and fake Kafka delivery futures. Run Compose and
+  service checks separately for integration verification.
+- Work in the current milestone. Preserve existing raw and DLQ payload formats
+  and Kafka consumer groups. Keep existing staged changes intact and ask before
+  destructive operations or pushing to GitHub.
+
+## Remaining milestones
+
+- FastAPI, Redis, SSE and a live dashboard.
+- Vector embeddings, pgvector and topic clustering.
+- Retrieval-augmented semantic search with Hit@K and MRR evaluation.
+- Application containerization and CI/CD.
+- Prometheus, Grafana, broader automated tests and performance benchmarking.
