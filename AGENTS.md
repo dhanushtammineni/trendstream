@@ -12,6 +12,9 @@
 - `archive` uses a separate Kafka consumer group and writes hour-partitioned
   Parquet before committing offsets. Kafka replay can duplicate archive rows.
   The dbt staging model deduplicates by event ID, and its marts run in DuckDB.
+- `dashboard` serves FastAPI analytics and a browser dashboard from PostgreSQL
+  aggregates. Redis provides snapshot caching and Pub/Sub. A shared publisher
+  refreshes configured windows independently of SSE client count.
 - `docker-compose.yml` runs Kafka 3.9.0 in KRaft mode and PostgreSQL 16. Host
   clients use loopback ports 9092 and 5433. Kafka auto-topic creation is disabled.
 
@@ -62,7 +65,6 @@ and [Bluesky Jetstream protocol docs](https://bsky.network/docs/jetstream/).
 
 ## Remaining milestones
 
-- FastAPI, Redis, SSE and a live dashboard.
 - Vector embeddings, pgvector and topic clustering.
 - Retrieval-augmented semantic search with Hit@K and MRR evaluation.
 - Application containerization and CI/CD.

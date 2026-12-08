@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrendStream · Live analytics</title>
+  <link rel="stylesheet" href="/static/dashboard.css">
+  <script src="/static/dashboard.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="shell topline">
+      <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">↗</span>TrendStream</a>
+      <span class="connection" id="connection" data-state="waiting" role="status">Connecting</span>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="heading">
+      <div><h1>Live analytics</h1><p>Bluesky post activity</p></div>
+      <div class="controls">
+        <label for="range">Time range</label>
+        <select id="range" disabled><option>Loading…</option></select>
+      </div>
+    </div>
+    <div class="metadata">
+      <span id="period">Waiting for the first snapshot</span>
+      <span id="updated">Last updated —</span>
+    </div>
+    <section class="grid" aria-label="Analytics overview">
+      <article class="card metric"><h2>Total posts</h2><p id="posts" class="value">—</p></article>
+      <article class="card metric"><h2>Distinct active users</h2><p id="users" class="value">—</p></article>
+      <article class="card full">
+        <div class="panel-heading"><h2>Post volume</h2><span>Posts per minute</span></div>
+        <p id="volume-message" class="empty">Loading post volume…</p>
+        <canvas id="volume" role="img" aria-label="Post volume by minute" hidden></canvas>
+      </article>
+      <article class="card">
+        <div class="panel-heading"><h2>Trending hashtags</h2><span>Top 10</span></div>
+        <div id="hashtags" class="rows"><p class="empty">Loading hashtags…</p></div>
+      </article>
+      <article class="card">
+        <div class="panel-heading"><h2>Language distribution</h2><span>Share of language counts</span></div>
+        <div id="languages" class="rows"><p class="empty">Loading languages…</p></div>
+      </article>
+      <article class="card full">
+        <div class="panel-heading"><h2>Trend spikes</h2><span>Compared with the prior 10 minutes</span></div>
+        <div id="spikes" class="rows"><p class="empty">Loading trend spikes…</p></div>
+      </article>
+    </section>
+  </main>
+</body>
+</html>
