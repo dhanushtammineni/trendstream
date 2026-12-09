@@ -1,0 +1,6 @@
+pyspark==3.5.8
+psycopg[binary]==3.2.13
+asyncpg==0.30.0
+aiokafka==0.12.0
+python-dotenv==1.2.4
+psutil==7.2.2

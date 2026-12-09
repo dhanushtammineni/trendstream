@@ -1,0 +1,11 @@
+.env
+.env.*
+.git
+.venv
+data
+checkpoints
+**
+!spark_streaming/
+!spark_streaming/Dockerfile
+!spark_streaming/pom.xml
+!spark_streaming/requirements.txt

@@ -59,6 +59,43 @@ services:
       timeout: 3s
       retries: 5
 
+  spark:
+    profiles: ["spark"]
+    build:
+      context: .
+      dockerfile: spark_streaming/Dockerfile
+    image: trendstream-spark:3.5.8
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-}
+      KAFKA_RAW_TOPIC: ${KAFKA_RAW_TOPIC:-bluesky.posts.raw}
+      ANALYTICS_PROCESSOR: ${ANALYTICS_PROCESSOR:-python}
+      ANALYTICS_SCHEMA: ${ANALYTICS_SCHEMA:-public}
+      ANALYTICS_DB_HOST: postgres
+      ANALYTICS_DB_PORT: "5432"
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      SPARK_CHECKPOINT_PATH: ${SPARK_CHECKPOINT_PATH:-/spark-data/checkpoints/analytics}
+      SPARK_WATERMARK_SECONDS: ${SPARK_WATERMARK_SECONDS:-600}
+      SPARK_FUTURE_SKEW_SECONDS: ${SPARK_FUTURE_SKEW_SECONDS:-300}
+      SPARK_SHUFFLE_PARTITIONS: ${SPARK_SHUFFLE_PARTITIONS:-4}
+      SPARK_MAX_OFFSETS_PER_TRIGGER: ${SPARK_MAX_OFFSETS_PER_TRIGGER:-10000}
+      SPARK_TRIGGER_MS: ${SPARK_TRIGGER_MS:-2000}
+      SPARK_STARTING_OFFSETS: ${SPARK_STARTING_OFFSETS:-earliest}
+      SPARK_MASTER: ${SPARK_MASTER:-local[2]}
+      SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-1g}
+      TZ: UTC
+    volumes:
+      - ./spark_streaming:/app/spark_streaming:ro
+      - ./processor:/app/processor:ro
+      - ./sql:/app/sql:ro
+      - ./tests:/app/tests:ro
+      - ./data/spark:/spark-data
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    stop_grace_period: 45s
+
 volumes:
   kafka_data:
   postgres_data:

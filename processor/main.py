@@ -10,8 +10,9 @@ from dotenv import load_dotenv
 
 from processor.database import (
     create_pool,
-    process_batch,
+    process_batch_on_connection,
 )
+from processor.ownership import WRITER_BUSY, WRITER_LOCK, require_processor
 from processor.transformations import transform_event
 
 
@@ -27,8 +28,15 @@ logger = logging.getLogger(__name__)
 
 async def run_processor():
 
-    pool = await create_pool()
+    require_processor("python")
+    async with await create_pool() as pool:
+        async with pool.acquire() as conn:
+            if not await conn.fetchval(WRITER_LOCK):
+                raise RuntimeError(WRITER_BUSY)
+            await consume(conn)
 
+
+async def consume(conn):
     consumer = AIOKafkaConsumer(
         os.environ["KAFKA_RAW_TOPIC"],
         bootstrap_servers=os.environ[
@@ -73,8 +81,8 @@ async def run_processor():
 
             start = time.perf_counter()
 
-            processed, duplicates = await process_batch(
-                pool,
+            processed, duplicates = await process_batch_on_connection(
+                conn,
                 events,
             )
 
@@ -102,7 +110,6 @@ async def run_processor():
 
     finally:
         await consumer.stop()
-        await pool.close()
 
 
 if __name__ == "__main__":

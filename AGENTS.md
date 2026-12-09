@@ -86,6 +86,20 @@ and [Bluesky Jetstream protocol docs](https://bsky.network/docs/jetstream/).
   and obtain approval before any paid calls. Citation validity and factual
   support are separate review criteria.
 
+## Spark analytics
+
+- Use the optional Spark Compose profile and Linux dependency manifest. Keep
+  checkpoints, Spark local storage and benchmark output under ignored
+  `data/spark/` on K. Do not change the raw topic payload or existing groups.
+- Select one analytics writer with `ANALYTICS_PROCESSOR`. Both processors lock
+  the shared ledger table from the connection that writes the aggregates.
+  Merge the ledger and aggregates in one database transaction and preserve
+  minute/DID membership for range distinct counts.
+- Keep Spark checkpoints scoped to the source, state settings and sink.
+  Preserve `processed_events` when handing off an existing aggregate store.
+  Use the synthetic Spark integration test and benchmark only against a local
+  stack. Benchmark processors in separate topic and schema namespaces.
+
 ## Remaining milestones
 
 - Application containerization and CI/CD.

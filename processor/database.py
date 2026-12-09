@@ -5,6 +5,8 @@ import asyncpg
 
 from dotenv import load_dotenv
 
+from processor.ownership import WRITER_BUSY, WRITER_TRANSACTION_LOCK, database_address, schema_name
+
 
 load_dotenv()
 
@@ -14,92 +16,98 @@ async def create_pool():
         dsn=os.environ["DATABASE_URL"],
         min_size=1,
         max_size=5,
+        server_settings={"search_path": schema_name()},
+        **database_address(),
     )
 
 
 async def process_batch(pool, events):
+    async with pool.acquire() as conn, conn.transaction():
+        if not await conn.fetchval(WRITER_TRANSACTION_LOCK):
+            raise RuntimeError(WRITER_BUSY)
+        return await process_batch_on_connection(conn, events)
+
+
+async def process_batch_on_connection(conn, events):
     processed = 0
     duplicates = 0
 
-    async with pool.acquire() as conn:
+    async with conn.transaction():
+        for event in events:
 
-        async with conn.transaction():
+            inserted = await conn.fetchval(
+                """
+                INSERT INTO processed_events (event_id)
+                VALUES ($1)
+                ON CONFLICT DO NOTHING
+                RETURNING event_id
+                """,
+                event["event_id"],
+            )
 
-            for event in events:
+            if inserted is None:
+                duplicates += 1
+                continue
 
-                inserted = await conn.fetchval(
-                    """
-                    INSERT INTO processed_events (event_id)
-                    VALUES ($1)
-                    ON CONFLICT DO NOTHING
-                    RETURNING event_id
-                    """,
-                    event["event_id"],
-                )
+            window = event["window_start"]
 
-                if inserted is None:
-                    duplicates += 1
-                    continue
+            await conn.execute(
+                """
+                INSERT INTO post_counts
+                    (window_start, post_count)
+                VALUES ($1, 1)
+                ON CONFLICT (window_start)
+                DO UPDATE SET
+                    post_count =
+                    post_counts.post_count + 1
+                """,
+                window,
+            )
 
-                window = event["window_start"]
-
-                await conn.execute(
-                    """
-                    INSERT INTO post_counts
-                        (window_start, post_count)
-                    VALUES ($1, 1)
-                    ON CONFLICT (window_start)
-                    DO UPDATE SET
-                        post_count =
-                        post_counts.post_count + 1
-                    """,
-                    window,
-                )
-
-                if event["hashtags"]:
-                    await conn.executemany(
-                        """
-                        INSERT INTO hashtag_counts
-                            (window_start, hashtag, post_count)
-                        VALUES ($1, $2, 1)
-                        ON CONFLICT (window_start, hashtag)
-                        DO UPDATE SET
-                            post_count =
-                            hashtag_counts.post_count + 1
-                        """,
-                        [
-                            (window, tag)
-                            for tag in event["hashtags"]
-                        ],
-                    )
-
+            if event["hashtags"]:
                 await conn.executemany(
                     """
-                    INSERT INTO language_counts
-                        (window_start, language, post_count)
+                    INSERT INTO hashtag_counts
+                        (window_start, hashtag, post_count)
                     VALUES ($1, $2, 1)
-                    ON CONFLICT (window_start, language)
+                    ON CONFLICT (window_start, hashtag)
                     DO UPDATE SET
                         post_count =
-                        language_counts.post_count + 1
+                        hashtag_counts.post_count + 1
                     """,
                     [
-                        (window, lang)
-                        for lang in event["languages"]
+                        (window, tag)
+                        for tag in event["hashtags"]
                     ],
                 )
 
-                await conn.execute(
-                    """
-                    INSERT INTO active_users
-                        (window_start, did)
-                    VALUES ($1, $2)
-                    ON CONFLICT DO NOTHING
-                    """,
-                    window,
-                    event["did"],
-                )
+            await conn.executemany(
+                """
+                INSERT INTO language_counts
+                    (window_start, language, post_count)
+                VALUES ($1, $2, 1)
+                ON CONFLICT (window_start, language)
+                DO UPDATE SET
+                    post_count =
+                    language_counts.post_count + 1
+                """,
+                [
+                    (window, lang)
+                    for lang in event["languages"]
+                ],
+            )
 
-                processed += 1
+            await conn.execute(
+                """
+                INSERT INTO active_users
+                    (window_start, did)
+                VALUES ($1, $2)
+                ON CONFLICT DO NOTHING
+                """,
+                window,
+                event["did"],
+            )
+
+            processed += 1
 
     return processed, duplicates

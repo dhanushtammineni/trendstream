@@ -367,3 +367,176 @@ The unrelated query had no selected evidence, and the injected post was ranked
 first in both adversarial cases. Warm query retrieval and selection ranged
 from 9.61 to 19.90 ms on this machine. These timings cover the five-post
 synthetic corpus only. Real-provider generation and latency were not measured.
+
+## Spark Structured Streaming
+
+TrendStream includes two selectable analytics processors. The Python processor
+remains the default. The optional Spark Compose profile runs PySpark 3.5.8
+with Python 3.11.9, Java 17, Scala 2.12 and the matching
+`spark-sql-kafka-0-10_2.12:3.5.8` connector against the existing Kafka 3.9.0
+broker. Maven resolves the connector jars at image build time. Spark's
+dependencies are listed separately in `spark_streaming/requirements.txt` and
+`spark_streaming/pom.xml`. The Windows project environment needs no Spark or
+Java installation. Docker Desktop manages image layers. The project bind
+mount on K holds Spark checkpoints, shuffle files and benchmark output under
+`data/spark/`.
+
+### Start or switch processors
+
+The raw Kafka topic must already exist. The Spark service uses the internal
+Compose Kafka and PostgreSQL endpoints and the database credentials from the
+existing `DATABASE_URL`. The dashboard, semantic worker, archive and dbt
+continue to use their established data paths.
+
+```powershell
+docker compose up -d --wait kafka postgres redis
+
+# Python baseline, from the host
+$env:ANALYTICS_PROCESSOR = 'python'
+.venv\Scripts\python.exe -B -m processor.main
+
+# Stop the Python process before selecting Spark
+$env:ANALYTICS_PROCESSOR = 'spark'
+docker compose --profile spark up -d --build spark
+docker compose logs -f spark
+```
+
+Stop Spark with `docker compose --profile spark stop spark` before restarting
+Python. Both entry points enforce the selected mode and acquire a PostgreSQL
+session advisory lock scoped to the event ledger table. Each writes through
+its lock-owning connection, so a lost connection also loses the ability to
+write. Stop any pre-milestone processor running older code before switching.
+
+For a fresh Spark checkpoint, the default starting position is `earliest`,
+which replays the retained Kafka log through the shared event ledger. For a
+planned Python-to-Spark handoff, stop Python, then run
+`docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:29092 --group trendstream-processor --describe`
+using the configured group. Set `SPARK_STARTING_OFFSETS` on a fresh Spark
+checkpoint to each partition's **CURRENT-OFFSET** (the next offset to read),
+for example `{"bluesky.posts.raw":{"0":123,"1":456}}`. Review partitions with
+no committed position and offsets that have expired under Kafka retention.
+Spark resumes from its own checkpoint on subsequent starts. When returning to
+Python, its existing Kafka group can replay retained overlap and the same
+ledger protects historical aggregates. If Spark is restarted after an
+extended Python period, review its checkpoint lag and Kafka retention before
+switching. Expired unprocessed Kafka records require an external backfill.
+
+### Streaming and persistence
+
+Spark parses the explicit Bluesky commit schema, rejects malformed or
+unsupported events, and uses the event's `time_us` for UTC one-minute tumbling
+windows. Post timestamps more than the configured skew ahead of the Kafka
+record timestamp are discarded so a future outlier cannot advance event-time
+state. DataFrame expressions extract text hashtags, record tags, facet tags
+and languages. Python handles Unicode case folding and type-sensitive edge
+cases for parity with the baseline. Each post contributes once to each of its
+unique hashtags and languages, including `unknown` when no language remains.
+
+The Spark watermark is based on the maximum observed valid event time, not
+wall-clock idle time. It bounds deduplication state for the existing
+DID/collection/record-key identity. Once the watermark advances past a late
+event, Spark can discard it. Arrival at a watermark boundary depends on
+micro-batch progress. Accepted events update their minute immediately;
+the dashboard can see partial minutes. The Python baseline accepts retained
+out-of-order events without this Spark watermark.
+
+In each `foreachBatch`, Spark streams bounded contribution rows to a temporary
+PostgreSQL table via COPY. A transaction inserts event identities into
+`processed_events` and aggregates only identities newly inserted in that same
+transaction. Counts and per-minute DID membership update atomically. The
+dashboard counts distinct DIDs across the selected range rather than adding
+minute-level user counts. The permanent event ledger also protects against
+replay after Spark evicts its deduplication state.
+
+Spark advances the batch checkpoint after `foreachBatch` succeeds. A failure
+before PostgreSQL commit rolls back the ledger and aggregate changes. A
+failure after the database commit and before the Spark commit can retry the
+same records, which the ledger excludes. This gives idempotent aggregate
+effects per accepted event. Keep the ledger alongside its associated
+aggregates. Checkpoints and ledger backups serve different purposes. Keep
+one checkpoint per Kafka source and database destination, and take a
+coordinated backup when practical. Spark fails on Kafka offset loss and
+checks the checkpoint manifest before reuse. Changing watermark, future skew,
+shuffle state partition count, source or sink requires a separate checkpoint.
+
+| Setting | Default |
+| --- | --- |
+| `ANALYTICS_PROCESSOR` | `python` |
+| `SPARK_CHECKPOINT_PATH` | `/spark-data/checkpoints/analytics` in the container |
+| `SPARK_WATERMARK_SECONDS` | `600` |
+| `SPARK_FUTURE_SKEW_SECONDS` | `300` |
+| `SPARK_TRIGGER_MS` | `2000` |
+| `SPARK_MAX_OFFSETS_PER_TRIGGER` | `10000` |
+| `SPARK_SHUFFLE_PARTITIONS` | `4` |
+| `SPARK_STARTING_OFFSETS` | `earliest` for a new checkpoint |
+| `SPARK_MASTER`, `SPARK_DRIVER_MEMORY` | `local[2]`, `1g` |
+
+The driver emits JSON log records prefixed `spark_progress` and `spark_sink`.
+Progress includes source offset ranges, batch duration, input and processing
+rates, event-time watermark and state metrics such as duplicate and late
+drops. Sink records include contribution count, accepted rows and sink
+duration. These are suitable inputs for a later metrics adapter.
+
+The tested deployment is local mode. A multi-node rollout would use a
+cluster Spark master, routable Kafka/driver endpoints, dependency distribution
+and cluster-accessible checkpoint storage. The driver-to-PostgreSQL COPY
+path is still a serial sink. Scaling the sink would require staging
+partitioned writes durably and retaining a transactional identity merge.
+
+### Live test and processor benchmark
+
+Both commands use isolated, synthetic Kafka topics and PostgreSQL schemas
+created by the runner. They clean up their own database and Kafka namespaces
+and preserve the existing tables and Docker volumes.
+
+```powershell
+docker compose --profile spark build spark
+docker compose --profile spark run --rm --no-deps -e RUN_SPARK_INTEGRATION=1 spark python -m unittest discover -s tests -p test_spark_integration.py -v
+docker compose --profile spark run --rm --no-deps spark python -m spark_streaming.benchmark --seconds 30 --output /spark-data/bench-local
+```
+
+Use a fresh output directory on each benchmark invocation. The runner starts
+each real entry point, waits for a warm-up record to become durable, and
+sends identical workloads at target rates of 100, 500 and 1,000 events/s.
+It checks every minute, hashtag and language count and the exact DID
+membership against an independent reference. The results report startup
+separately, throughput including the final drain, sampled commit-visible
+latency, CPU and RSS for the processor process tree, and sampled outstanding
+Kafka-acknowledged records that are still missing from PostgreSQL. At these
+unique-event benchmark workloads that last number measures backlog to the
+durable sink, including processing in flight. It excludes the load producer,
+Kafka and PostgreSQL CPU/RSS. Commit visibility is sampled at roughly 100 ms
+and RSS can count shared pages more than once. Finite runs characterize the
+tested workloads, trigger, hardware and backlog rather than a long-running
+capacity ceiling.
+
+Spark version and Kafka artifact compatibility are documented in the
+[Apache Spark overview](https://spark.apache.org/docs/3.5.8/) and
+[Kafka integration guide](https://spark.apache.org/docs/3.5.8/structured-streaming-kafka-integration.html).
+
+#### Measured local run
+
+The 30-second cases used two Kafka partitions, Spark `local[2]`, a two-second
+trigger and a WSL2 Docker environment with eight logical CPUs and about
+7.7 GiB available memory. All six cases matched the deterministic reference.
+CPU is expressed as a percentage of one logical core.
+
+| Target events/s | Processor | Durable events/s | P50 / P95 commit-visible latency (ms) | Peak backlog (events) | Mean CPU | Peak RSS (MiB) | Startup / drain (s) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 100 | Python | 100.0 | 72.6 / 118.2 | 10 | 11.1% | 30.9 | 3.23 / 0.09 |
+| 100 | Spark | 91.0 | 2,436.2 / 3,397.4 | 360 | 120.6% | 1,006.3 | 18.26 / 3.07 |
+| 500 | Python | 494.6 | 155.3 / 704.4 | 600 | 47.6% | 32.5 | 3.23 / 0.42 |
+| 500 | Spark | 442.9 | 2,684.4 / 3,708.4 | 1,850 | 134.6% | 1,011.5 | 14.42 / 3.96 |
+| 1,000 | Python | 954.0 | 1,576.1 / 2,146.8 | 2,350 | 54.6% | 36.9 | 3.25 / 1.53 |
+| 1,000 | Spark | 921.0 | 2,709.2 / 3,782.2 | 4,200 | 146.1% | 1,035.1 | 14.42 / 2.66 |
+
+A 60-second repeat at 1,000 events/s matched the reference for both processors.
+Python recorded 986.2 durable events/s including drain with 1,905.0 ms P95
+latency, a peak backlog of 1,908, 54.5% mean CPU and 36.1 MiB peak RSS.
+Spark recorded 973.3 durable events/s with 3,685.2 ms P95, a peak backlog of
+4,300, 113.7% mean CPU and 1,094.2 MiB peak RSS. From about second 30 to the end
+of the offer, the samples showed 988.9 durable events/s for Python and 1,005.7
+for Spark. That interval includes the processor's batch timing. Python's
+sampled backlog moved from 500 to 850 and Spark's from 1,800 to 1,700. This
+places both near the offered rate over that interval on the tested machine.
+The run does not establish a long-running throughput ceiling.
