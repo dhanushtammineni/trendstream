@@ -1,0 +1,43 @@
+{
+  "source": "Handwritten synthetic Bluesky-style posts and relevance judgments",
+  "posts": {
+    "transit-1": "The last commuter train now leaves at midnight on Fridays. Finally a way home after a late shift.",
+    "transit-2": "Night trains are back between the two capitals, with sleeper bunks and a morning arrival downtown.",
+    "transit-3": "The bus replacement adds forty minutes to my commute while the railway bridge is repaired.",
+    "gardening-1": "The balcony tomatoes bounced back after I moved the pots into the morning sun.",
+    "gardening-2": "Container vegetable tip: choose compact tomatoes and water deeply when the top soil dries.",
+    "gardening-3": "My sourdough starter survived in the fridge all winter and is finally bubbly again.",
+    "astronomy-1": "The aurora was visible from the lake around midnight. Get away from streetlights if skies are clear.",
+    "astronomy-2": "Tonight's northern lights forecast looks promising. Check cloud cover before driving out of town.",
+    "astronomy-3": "The photography club is meeting after sunset to practice long exposures of traffic.",
+    "software-1": "Postgres is serving approximate nearest neighbors with an HNSW cosine index on pgvector.",
+    "software-2": "A sequential scan gives exact vector neighbors. We compared its recall and latency with the graph index.",
+    "software-3": "Kafka consumer lag spiked after we lowered the post-commit batch size.",
+    "food-1": "The lentil soup freezes well. I portioned six lunches into containers with lemon and spinach.",
+    "food-2": "Batch-cooked chickpea stew on Sunday, ready to reheat for office lunches.",
+    "food-3": "The bakery has a new cinnamon bun and sells out before the morning coffee rush.",
+    "sports-1": "The women's football team went through on penalties after a goalless cup quarter-final.",
+    "sports-2": "The underdogs took the cup tie to a shootout and their goalkeeper saved the decisive penalty.",
+    "sports-3": "I replaced the brake pads on my bike for the charity ride this weekend.",
+    "weather-1": "The city opened cooling centers in libraries as the heat warning stretched into the weekend.",
+    "weather-2": "Check in on neighbors during the heatwave. The public pool is staying open later tonight.",
+    "weather-3": "Flash flooding cut off two roads after rain upstream. Drivers should use the signed diversion.",
+    "music-1": "The jazz quartet switched to a smaller venue. Existing tickets are still valid for the new room.",
+    "music-2": "Friday's concert moved from the park to the indoor theater because of the storm forecast.",
+    "music-3": "The museum extended the closing date for its exhibition of vintage concert posters."
+  },
+  "queries": [
+    {"text": "Rail services for passengers travelling overnight", "relevant": ["transit-1", "transit-2"]},
+    {"text": "Track closures that make the morning trip to work longer", "relevant": ["transit-3"]},
+    {"text": "Growing tomato plants in pots on a small balcony", "relevant": ["gardening-1", "gardening-2"]},
+    {"text": "How to spot northern lights away from the city", "relevant": ["astronomy-1", "astronomy-2"]},
+    {"text": "Compare database nearest neighbor search with approximate graph indexes", "relevant": ["software-1", "software-2"]},
+    {"text": "Batch processing changes increased the consumer backlog", "relevant": ["software-3"]},
+    {"text": "Make-ahead meals for weekday lunches that reheat well", "relevant": ["food-1", "food-2"]},
+    {"text": "Knockout football match decided by spot kicks", "relevant": ["sports-1", "sports-2"]},
+    {"text": "Public places to stay cool in extreme heat", "relevant": ["weather-1", "weather-2"]},
+    {"text": "Road diversions after heavy rainfall", "relevant": ["weather-3"]},
+    {"text": "Shows that changed venues without cancelling", "relevant": ["music-1", "music-2"]},
+    {"text": "Keeping a bread starter alive through winter", "relevant": ["gardening-3"]}
+  ]
+}

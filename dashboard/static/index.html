@@ -6,6 +6,7 @@
   <title>TrendStream · Live analytics</title>
   <link rel="stylesheet" href="/static/dashboard.css">
   <script src="/static/dashboard.js" defer></script>
+  <script src="/static/semantic.js" defer></script>
 </head>
 <body>
   <header class="topbar">
@@ -45,6 +46,50 @@
       <article class="card full">
         <div class="panel-heading"><h2>Trend spikes</h2><span>Compared with the prior 10 minutes</span></div>
         <div id="spikes" class="rows"><p class="empty">Loading trend spikes…</p></div>
+      </article>
+    </section>
+    <section class="grid semantic-grid" aria-label="Semantic analytics">
+      <article class="card">
+        <h2>Ask TrendStream</h2>
+        <form id="ask-form" class="semantic-form">
+          <label for="ask-question">Question about public posts</label>
+          <input id="ask-question" type="text" maxlength="500" required>
+          <div class="semantic-controls">
+            <div><label for="ask-start">From (local time)</label><input id="ask-start" type="datetime-local"></div>
+            <div><label for="ask-end">To (local time)</label><input id="ask-end" type="datetime-local"></div>
+            <button type="submit">Ask</button>
+          </div>
+        </form>
+        <p id="ask-status" class="semantic-status" role="status"></p>
+        <div id="ask-results" class="semantic-results"></div>
+      </article>
+      <article class="card">
+        <div class="panel-heading"><h2>Semantic search</h2><span>Search post meaning</span></div>
+        <form id="semantic-form" class="semantic-form">
+          <label for="semantic-query">Search public posts</label>
+          <input id="semantic-query" type="search" maxlength="500" placeholder="e.g. overnight train travel" required>
+          <div class="semantic-controls">
+            <div><label for="semantic-range">Search range</label>
+              <select id="semantic-range">
+                <option value="24">Last 24 hours</option>
+                <option value="6">Last 6 hours</option>
+                <option value="168">Last 7 days</option>
+                <option value="">All retained posts</option>
+              </select>
+            </div>
+            <div><label for="semantic-limit">Results</label>
+              <select id="semantic-limit"><option>10</option><option>5</option><option>20</option></select>
+            </div>
+            <button type="submit">Search</button>
+          </div>
+        </form>
+        <p class="semantic-status" id="semantic-status" role="status"></p>
+        <ol id="semantic-results" class="semantic-results"></ol>
+      </article>
+      <article class="card">
+        <div class="panel-heading"><h2>Emerging topics</h2><button id="topics-refresh" type="button">Refresh</button></div>
+        <p class="semantic-status" id="topics-status" role="status">Loading recent topics…</p>
+        <div id="topic-results" class="semantic-results"></div>
       </article>
     </section>
   </main>

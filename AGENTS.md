@@ -15,7 +15,13 @@
 - `dashboard` serves FastAPI analytics and a browser dashboard from PostgreSQL
   aggregates. Redis provides snapshot caching and Pub/Sub. A shared publisher
   refreshes configured windows independently of SSE client count.
-- `docker-compose.yml` runs Kafka 3.9.0 in KRaft mode and PostgreSQL 16. Host
+- `semantic.worker` consumes raw post creates with an independent Kafka group,
+  embeds on CPU, and commits explicit partition offsets after idempotent vector
+  persistence. Workers and API search must use matching model profiles.
+- `semantic.topics` periodically clusters a capped recent sample in a separate
+  process and prunes semantic data. Cluster indices belong to a single run.
+- `docker-compose.yml` runs Kafka 3.9.0 in KRaft mode and PostgreSQL 16 with
+  pgvector. Apply `python -m semantic.migrate` on existing volumes. Host
   clients use loopback ports 9092 and 5433. Kafka auto-topic creation is disabled.
 
 ## Ingestion recovery
@@ -52,20 +58,35 @@ and [Bluesky Jetstream protocol docs](https://bsky.network/docs/jetstream/).
 
 ## Development
 
-- Use Python 3.11 and the project `.venv`. Run Python modules from the repository
+- Use Python 3.11.9 and the project `.venv`. Run Python modules from the repository
   root. Keep dependency caches and generated data under ignored paths on K.
 - Start from `.env.example`. Keep `.env`, credentials, checkpoints and collected
   data out of source control and tool output. Preserve existing Docker volumes.
 - Run `.venv\Scripts\python.exe -B -m unittest discover -s tests -v` on Windows.
   Tests use temporary paths and fake Kafka delivery futures. Run Compose and
   service checks separately for integration verification.
+- Install the CPU-only PyTorch wheel. Keep model weights, wheel caches, and
+  temporary storage under ignored `data/` on K. Run the opt-in semantic
+  integration test only against a local development stack. It creates and
+  cleans up test namespaces. The benchmark uses synthetic posts and a
+  PostgreSQL temporary relation. Keep collected public posts out of test data.
 - Work in the current milestone. Preserve existing raw and DLQ payload formats
   and Kafka consumer groups. Keep existing staged changes intact and ask before
   destructive operations or pushing to GitHub.
 
+## Grounded AI
+
+- `rag` builds evidence-only prompts, validates citations and calls an optional
+  OpenAI-compatible provider. `dashboard.rag_api` reuses semantic search and
+  caches topic summaries by run and representative posts. Keep TF–IDF labels
+  available when generation is disabled or fails.
+- Treat questions, public posts and model output as untrusted. Keep stored
+  identities and credentials out of provider payloads, and render output as
+  text in the dashboard. Use synthetic fixtures for real-provider evaluation
+  and obtain approval before any paid calls. Citation validity and factual
+  support are separate review criteria.
+
 ## Remaining milestones
 
-- Vector embeddings, pgvector and topic clustering.
-- Retrieval-augmented semantic search with Hit@K and MRR evaluation.
 - Application containerization and CI/CD.
 - Prometheus, Grafana, broader automated tests and performance benchmarking.

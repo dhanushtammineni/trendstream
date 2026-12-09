@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import asyncpg
+import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
@@ -15,8 +16,12 @@ from redis.asyncio.retry import Retry
 from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 
+from rag.provider import OpenAIProvider, ProviderSettings
+
 from .analytics import AnalyticsWindow, Categories, Count, Snapshot, Spikes, Volume
 from .live import DATABASE_ERRORS, AnalyticsService
+from .rag_api import RAGService, router as rag_router
+from .semantic_api import SemanticService, router as semantic_router
 
 STATIC = Path(__file__).with_name("static")
 
@@ -43,11 +48,14 @@ async def lifespan(app):
         dsn=os.environ["DATABASE_URL"], min_size=0, max_size=5, timeout=3, command_timeout=5
     ) as pool:
         async with Redis.from_url(
-            os.getenv("REDIS_URL", "redis://localhost:6379/0"),
+            os.getenv("REDIS_URL", "redis://127.0.0.1:6379/0"),
             socket_connect_timeout=1, socket_timeout=1, retry=Retry(NoBackoff(), 0),
-        ) as redis:
+        ) as redis, httpx.AsyncClient(trust_env=False) as llm_client:
             service = AnalyticsService(pool, redis, windows, ttl, interval, heartbeat)
             app.state.analytics = service
+            app.state.semantic = SemanticService()
+            llm_settings = ProviderSettings.from_env()
+            app.state.rag = RAGService(OpenAIProvider(llm_settings, llm_client) if llm_settings else None)
             tasks = [asyncio.create_task(service.publish()), asyncio.create_task(service.subscribe())]
             try:
                 yield
@@ -58,6 +66,8 @@ async def lifespan(app):
 
 
 app = FastAPI(title="TrendStream Analytics", lifespan=lifespan)
+app.include_router(semantic_router)
+app.include_router(rag_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
