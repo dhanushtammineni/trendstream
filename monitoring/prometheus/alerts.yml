@@ -1,0 +1,61 @@
+groups:
+  - name: trendstream
+    rules:
+      - record: trendstream:spark_source_lag_offsets:sum
+        expr: sum by (job, instance) (clamp_min(max by (topic, partition) (kafka_topic_partition_current_offset) - on (topic, partition) group_right trendstream_spark_source_end_offset, 0)) or on (job, instance) (trendstream_spark_source_lag_offsets >= 0)
+      - alert: TrendStreamServiceDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} cannot be scraped"
+      - alert: TrendStreamAnalyticsWriterDown
+        expr: absent(up{job="processor"} == 1 or (up{job="spark"} == 1 and trendstream_spark_query_active == 1))
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: No analytics writer is available
+      - alert: TrendStreamDependencyDown
+        expr: pg_up == 0 or redis_up == 0 or kafka_brokers == 0 or trendstream_ingestor_connected == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.job }} reports an unavailable dependency"
+      - alert: TrendStreamConsumerLag
+        expr: (sum by (consumergroup, topic) (kafka_consumergroup_lag >= 0) > 10000 and on (consumergroup) kafka_consumergroup_members > 0) or (trendstream:spark_source_lag_offsets:sum > 10000 and on (job, instance) trendstream_spark_query_active == 1)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Kafka backlog exceeds 10,000 offsets
+      - alert: TrendStreamQueueSaturated
+        expr: trendstream_ingestor_queue_utilization > 0.8
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: Ingestion queue is over 80 percent full
+      - alert: TrendStreamCheckpointStalled
+        expr: increase(trendstream_ingestor_checkpoint_candidates_total[2m]) > 0 and increase(trendstream_ingestor_checkpoint_writes_total[2m]) == 0
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: Cursor-eligible events keep arriving without checkpoint advancement
+      - alert: TrendStreamApiErrors
+        expr: (sum by (job) (rate(trendstream_http_requests_total{route=~"/api/.*",status="5xx"}[5m])) / sum by (job) (rate(trendstream_http_requests_total{route=~"/api/.*"}[5m]))) > 0.05 and sum by (job) (increase(trendstream_http_requests_total{route=~"/api/.*"}[5m])) >= 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: More than five percent of dashboard responses are server errors
+      - alert: TrendStreamProcessingLatency
+        expr: histogram_quantile(0.95, sum by (engine, le) (rate(trendstream_processing_latency_seconds_bucket[5m]))) > 30 and on (engine) sum by (engine) (increase(trendstream_processing_latency_seconds_count[5m])) >= 20
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Analytics event-to-commit p95 exceeds 30 seconds

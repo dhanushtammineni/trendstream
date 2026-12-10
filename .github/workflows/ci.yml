@@ -1,0 +1,134 @@
+name: CI and container delivery
+
+on:
+  pull_request:
+  push:
+    branches: ["main"]
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trendstream-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11.9"
+          cache: pip
+          cache-dependency-path: |
+            docker/app.txt
+            docker/archive.txt
+            docker/ml.txt
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          package-manager-cache: false
+      - name: Install test dependencies
+        run: |
+          python -m pip install -r docker/app.txt -r docker/archive.txt -c docker/ml.txt numpy scipy scikit-learn threadpoolctl
+          python -m pip check
+      - name: Static checks
+        run: |
+          python -m compileall -q telemetry.py archive dashboard evaluation ingestor processor rag semantic spark_streaming tests
+          node --check dashboard/static/dashboard.js
+          node --check dashboard/static/semantic.js
+          docker compose --env-file docker/ci.env --profile '*' config --quiet
+          docker run --rm -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12
+      - name: Validate monitoring configuration
+        run: |
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            --entrypoint /bin/promtool prom/prometheus:v3.5.0 \
+            check config /etc/prometheus/prometheus.yml
+          docker run --rm -v "$PWD/monitoring/prometheus:/etc/prometheus:ro" \
+            --entrypoint /bin/promtool prom/prometheus:v3.5.0 \
+            test rules /etc/prometheus/alerts.test.yml
+      - name: Python and browser tests
+        env:
+          RUN_SPARK_INTEGRATION: "0"
+          RUN_SEMANTIC_INTEGRATION: "0"
+        run: |
+          python -B -m unittest discover -s tests -v
+          node --test tests/test_rag_dashboard.cjs
+
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: application
+            args: ""
+          - suite: spark
+            args: "--spark"
+    name: Integration (${{ matrix.suite }})
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11.9"
+      - name: Build images and test isolated services
+        env:
+          SMOKE_ARGS: ${{ matrix.args }}
+        run: |
+          if [[ "$SMOKE_ARGS" == "--spark" ]]; then
+            python -B tests/compose_smoke.py --spark
+          else
+            python -B tests/compose_smoke.py
+          fi
+
+  publish:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [tests, integration]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Authenticate to GHCR
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - name: Build and publish versioned Linux images
+        run: |
+          namespace="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tags=("sha-${GITHUB_SHA}")
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "Expected a version tag such as v1.2.3 or v1.2.3-rc.1."
+              exit 1
+            fi
+            tags+=("$GITHUB_REF_NAME")
+          fi
+          for target in app archive ml dbt spark; do
+            build_options=(--target "$target")
+            if [[ "$target" == "spark" ]]; then
+              build_options=(-f spark_streaming/Dockerfile)
+            fi
+            image="$namespace-$target"
+            for tag in "${tags[@]}"; do
+              build_options+=(-t "$image:$tag")
+            done
+            docker build --platform linux/amd64 "${build_options[@]}" \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+            for tag in "${tags[@]}"; do
+              docker push "$image:$tag"
+            done
+          done

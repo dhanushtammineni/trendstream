@@ -3,7 +3,99 @@
 TrendStream ingests Bluesky posts and aggregates activity in PostgreSQL. The
 live dashboard reads the processor's minute aggregates.
 
-## Run the dashboard
+## Run with Docker Compose
+
+Use Docker Desktop in Linux/WSL2 mode and Docker Compose 2.24.4 or later.
+From the project root on K, copy the example only if you are setting up a fresh
+environment. Match `POSTGRES_PASSWORD` to any existing PostgreSQL volume.
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+docker compose up -d --build --wait
+```
+
+Open [the dashboard](http://127.0.0.1:8000/) or
+[the API docs](http://127.0.0.1:8000/docs). Compose starts Kafka, PostgreSQL with
+pgvector and Redis. One-shot services create the configured raw and DLQ topics
+and apply the idempotent semantic migration. The default application starts
+the ingestor, Python processor, Parquet archive and dashboard. The ingestor
+uses the configured Jetstream endpoint. On a first run without a cursor it
+starts at the live tail. The dashboard starts with blank LLM settings and
+provides TF–IDF topic labels when generation is unavailable.
+
+| Profile | Purpose | Command |
+| --- | --- | --- |
+| Default | Python analytics, live dashboard and archival | `docker compose up -d --build --wait` |
+| `semantic` | CPU embedding and topic discovery workers | `docker compose --profile semantic up -d --build --wait` |
+| `dbt` | Run historical models and tests after Parquet exists | `docker compose --profile dbt run --rm --build dbt` |
+| `spark` | Spark Structured Streaming analytics writer | See [processor selection](#start-or-switch-processors) |
+
+The shared application image serves the ingestor, Python processor and
+migration. The archive image adds PyArrow. The ML image serves the dashboard
+and semantic workers. The dashboard loads the search model lazily, and both
+semantic workers are opt-in. The first model load downloads public weights at
+the configured immutable revision. dbt has a separate DuckDB image, and Spark
+keeps its own JVM and connector. The four application image targets run as UID
+10001. Kafka and PostgreSQL retain their existing named volumes.
+
+Compose connects to `kafka:29092`, `postgres:5432` and `redis:6379`. Host tools
+keep the loopback Kafka, PostgreSQL and Redis ports in `.env.example`.
+`CONTAINER_DATABASE_URL` can override the internal DSN. Percent-encode
+reserved characters in the DSN and keep the database password literal in
+`POSTGRES_PASSWORD`.
+
+The Compose project name controls Kafka and PostgreSQL volume names. Keep the
+same project name when upgrading an existing stack. Stop host-run workers
+before starting their container counterparts, especially when they share an
+ingestion checkpoint or Kafka group. Compose binds ingestion checkpoints,
+Parquet, model cache and Spark data from the project. The historical DuckDB
+file remains at `data/analytics.duckdb`. Set `CHECKPOINT_DIR` for a custom bind
+source and point the container's `CHECKPOINT_PATH` beneath `/app/checkpoints`.
+`ARCHIVE_PATH` and `EMBEDDING_CACHE_PATH` select the archive and model cache
+bind sources on the host, respectively. On native Linux, make
+those bind directories and the dbt output directory writable by UID 10001.
+Use `docker compose stop` or `docker compose down` to stop the stack. Preserve
+the volumes by omitting `--volumes`.
+
+Check free space on K and C before building. In Docker Desktop, confirm the
+disk image location in **Settings → Resources → Advanced**. Docker Desktop
+manages Kafka, PostgreSQL, image layers and build cache within that disk
+image. Use Docker Desktop's storage controls if moving it to K. Project bind
+mounts and local test output stay on K when the checkout is there.
+
+### CI and image delivery
+
+GitHub Actions runs Python and dashboard JavaScript tests, static checks and
+two isolated Compose suites on pull requests, pushes to `main` and version-tag
+pushes. The application suite uses a synthetic WebSocket feed, Kafka,
+pgvector and Redis. The Spark suite exercises the separate Spark image and
+writer on its own broker and database. Neither suite configures an LLM
+provider. The application suite downloads the pinned public embedding model.
+
+After all checks pass, a push to `main` or a version tag such as `v1.2.3` can
+publish five Linux amd64 images to GHCR. Each is tagged
+`sha-<full commit SHA>`. Version-tag builds also receive their Git tag.
+Publishing uses the job's GitHub token. Image publishing is continuous
+delivery. Starting or upgrading any environment remains a separate operator
+action. To consume published images, set the five image references shown in
+`.env.example` and run `docker compose up -d --no-build --wait` with the
+desired profiles. Use the usual consumer credentials for private packages.
+GitHub runner behavior, branch protection and GHCR package access are checked
+when the workflows run in the repository.
+
+Run the same isolated checks locally. They retain synthetic files under
+`data/compose-test-*` and stop their own containers while preserving volumes.
+
+```powershell
+docker compose --profile '*' config --quiet
+.venv\Scripts\python.exe -B tests/compose_smoke.py
+.venv\Scripts\python.exe -B tests/compose_smoke.py --spark
+```
+
+See [dependency documentation](docker/README.md) for image manifests and
+dependency updates.
+
+## Run the dashboard from the host
 
 Use Python 3.11 and the project virtual environment. Set up `.env` from
 `.env.example` if needed, with a `DATABASE_URL` that matches your existing
@@ -92,7 +184,7 @@ $env:TEMP = (Resolve-Path data/ml-cache/tmp).Path
 $env:TMP = $env:TEMP
 $env:PIP_CACHE_DIR = (Resolve-Path data/ml-cache).Path
 .venv\Scripts\python.exe -m pip install -r requirements.txt
-docker compose up -d --wait
+docker compose up -d --wait kafka postgres redis
 .venv\Scripts\python.exe -B -m semantic.migrate
 ```
 
@@ -259,7 +351,7 @@ no additional database migration after the semantic migration.
 
 ```powershell
 .venv\Scripts\python.exe -m pip install --cache-dir data/pip-cache -r requirements.txt
-docker compose up -d --wait
+docker compose up -d --wait kafka postgres redis
 .venv\Scripts\python.exe -B -m semantic.migrate
 .venv\Scripts\python.exe -B -m uvicorn dashboard.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 ```
@@ -276,6 +368,7 @@ to populate evidence. The dashboard opens at http://127.0.0.1:8000/.
 | `RAG_LLM_ATTEMPTS` | Total attempts, default 2. Transient failures retry within the deadline. Rate limits honor `Retry-After` when time allows. |
 | `RAG_LLM_MAX_TOKENS` | Completion limit, default 512. |
 | `RAG_LLM_TOKEN_FIELD` | Defaults to `max_completion_tokens`. Use `max_tokens` for a compatible server that expects that field. |
+| `RAG_LLM_REASONING_EFFORT` | Optional Chat Completions reasoning effort. Leave blank to use the provider default. Set a value supported by the configured model. |
 | `RAG_TOP_K` | Candidate count and default context source cap, default 20. Ask can override this up to 100. |
 | `RAG_MIN_SIMILARITY` | Ask cosine-similarity floor, default 0.35. |
 | `RAG_CONTEXT_TOKENS` | Evidence-only budget, default 3,000. Uses serialized UTF-8 bytes as a conservative token proxy for byte-level tokenizers. |
@@ -346,12 +439,19 @@ questions with no expected evidence.
 
 When provider calls have been authorized, run
 `.venv\Scripts\python.exe -B -m evaluation.rag_eval --allow-provider-calls`.
-This sends only synthetic fixture content and records observed per-question
+The runner first asks a synthetic question through the same provider client and
+citation validator used by the dashboard. It stops before the benchmark if the
+probe fails. Add `--preflight-only` to run just the probe. A passing probe
+demonstrates that the configured endpoint and model can return the application's
+JSON contract with an allowed source ID. The model receives a JSON instruction
+in the prompt, and the application validates the returned schema and source IDs.
+
+The benchmark sends only synthetic fixture content and records observed per-question
 end-to-end wall time after corpus encoding, returned citation validity, cited
 evidence coverage and abstention. The live API also reports wall time across
 lookup, generation and validation, including embedding and pgvector work.
-Mock-provider and mock-transport tests verify the application contract, not
-any real model's quality or performance.
+Mock-provider and mock-transport tests cover the application contract. Use the
+synthetic provider evaluation to measure model quality and performance.
 
 For groundedness review, read the expected answer and selected excerpts for
 each case. For every claim, resolve the cited IDs and mark the claim supported,
@@ -366,7 +466,7 @@ across the three answerable questions both at Top-K and after context selection.
 The unrelated query had no selected evidence, and the injected post was ranked
 first in both adversarial cases. Warm query retrieval and selection ranged
 from 9.61 to 19.90 ms on this machine. These timings cover the five-post
-synthetic corpus only. Real-provider generation and latency were not measured.
+synthetic corpus only.
 
 ## Spark Structured Streaming
 
@@ -383,26 +483,26 @@ mount on K holds Spark checkpoints, shuffle files and benchmark output under
 
 ### Start or switch processors
 
-The raw Kafka topic must already exist. The Spark service uses the internal
-Compose Kafka and PostgreSQL endpoints and the database credentials from the
-existing `DATABASE_URL`. The dashboard, semantic worker, archive and dbt
-continue to use their established data paths.
+Compose creates the raw and DLQ topics before Spark starts. Spark uses the
+internal Compose Kafka and PostgreSQL endpoints. Both processors write the
+same analytics tables.
 
 ```powershell
-docker compose up -d --wait kafka postgres redis
-
-# Python baseline, from the host
-$env:ANALYTICS_PROCESSOR = 'python'
-.venv\Scripts\python.exe -B -m processor.main
-
-# Stop the Python process before selecting Spark
+docker compose stop processor
 $env:ANALYTICS_PROCESSOR = 'spark'
-docker compose --profile spark up -d --build spark
-docker compose logs -f spark
+docker compose --profile spark up -d --build --wait --scale processor=0
+docker compose --profile spark logs -f spark
 ```
 
-Stop Spark with `docker compose --profile spark stop spark` before restarting
-Python. Both entry points enforce the selected mode and acquire a PostgreSQL
+Return to Python with the reverse handoff.
+
+```powershell
+docker compose --profile spark stop spark
+$env:ANALYTICS_PROCESSOR = 'python'
+docker compose up -d --build --wait --scale processor=1
+```
+
+Both entry points enforce the selected mode and acquire a PostgreSQL
 session advisory lock scoped to the event ledger table. Each writes through
 its lock-owning connection, so a lost connection also loses the ability to
 write. Stop any pre-milestone processor running older code before switching.
@@ -491,7 +591,7 @@ and preserve the existing tables and Docker volumes.
 
 ```powershell
 docker compose --profile spark build spark
-docker compose --profile spark run --rm --no-deps -e RUN_SPARK_INTEGRATION=1 spark python -m unittest discover -s tests -p test_spark_integration.py -v
+docker compose --profile spark run --rm --no-deps -v "${PWD}/tests:/app/tests:ro" -e RUN_SPARK_INTEGRATION=1 spark python -m unittest discover -s tests -p test_spark_integration.py -v
 docker compose --profile spark run --rm --no-deps spark python -m spark_streaming.benchmark --seconds 30 --output /spark-data/bench-local
 ```
 
@@ -540,3 +640,203 @@ for Spark. That interval includes the processor's batch timing. Python's
 sampled backlog moved from 500 to 850 and Spark's from 1,800 to 1,700. This
 places both near the offered rate over that interval on the tested machine.
 The run does not establish a long-running throughput ceiling.
+
+## Milestone 7 · Observability
+
+Enable the optional monitoring profile alongside the existing stack. From
+PowerShell in the project directory, set a private `GRAFANA_ADMIN_PASSWORD`
+in the ignored `.env` before the first Grafana startup.
+
+```powershell
+docker compose --profile monitoring up -d --build --wait
+# Include the optional embeddings and topic workers
+docker compose --profile monitoring --profile semantic up -d --build --wait
+```
+
+For Spark, follow the writer handoff above, set `ANALYTICS_PROCESSOR=spark`,
+and use `docker compose --profile monitoring --profile spark up -d --build
+--wait --scale processor=0`. Keep the existing Compose project name and
+writer checkpoints. The default startup omits the monitoring containers.
+
+| UI | Default address |
+| --- | --- |
+| Grafana (user `admin` on first startup) | http://127.0.0.1:3000 |
+| Prometheus targets | http://127.0.0.1:9090/targets |
+| Prometheus alerts | http://127.0.0.1:9090/alerts |
+
+Compose publishes the UIs on loopback and keeps the exporters and app metrics
+listeners on the Compose network. Grafana provisions the data source and the
+four dashboards in the **TrendStream** folder. Its initial password comes
+from `.env` and is persisted in Grafana's database. The monitoring profile
+binds its state under `data/monitoring/` on K, separate from all existing
+Kafka, PostgreSQL, and checkpoint storage. Prometheus scrapes and evaluates
+every 15 seconds and starts with seven days and 1 GB of retention. The size
+limit applies to retained blocks. Allow additional space for the write-ahead
+log and active head block. The internal scrape port is 9101. Direct Python
+processes can opt in with `METRICS_PORT=9101` and the default loopback bind.
+The PostgreSQL exporter can use an existing `pg_monitor` login via
+`MONITORING_POSTGRES_USER` and `MONITORING_POSTGRES_PASSWORD`.
+
+| Dashboard | Signals |
+| --- | --- |
+| Pipeline | Target health, Kafka ACK and durable commit rates, archive and embedding throughput, p50/p95 event latency, backlog, CPU and RSS |
+| Streaming | Frame outcomes, ACK and reconnect rates, queue depth and utilization, backpressure, checkpoint age and recovery, transaction timings, Spark progress, watermark and state |
+| API and Database | Requests by status class and route-template latency percentiles, Redis cache and connectivity, PostgreSQL sessions and transactions, active SSE streams and dropped snapshots |
+| AI | Embedding batches and inference, semantic search, topic clusters and noise, RAG retrieval and generation, failures, abstentions and token usage |
+
+Ingestion counts raw and DLQ ACKs independently from checkpoint writes. The
+processor counts accepted and duplicate events after the database transaction
+commits and measures accepted events from Jetstream event time to commit.
+Replay can legitimately increase latency and archive records. Clock skew can
+affect event-time latency. The Kafka exporter computes lag for committed
+consumer groups. Adjust its topic and group regexes if you customize the
+names. Spark uses its own offsets. Prometheus joins its completed batch
+offsets with Kafka broker offsets by topic and partition, with Spark's own
+latest offsets as a fallback when available. Spark progress
+rates describe the latest trigger, while its durable rate comes from the
+PostgreSQL sink. Some progress fields depend on the source and state operator.
+
+HTTP timings end at response headers so an SSE stream's lifetime does not
+inflate route latency. SSE client count and overwritten snapshots have their
+own metrics. Provider token counters contain actual reported usage fields
+when supplied. Prompt, completion and total are separate series. Injected
+mock providers are labeled `provider="mock"`, while the configured
+OpenAI-compatible client is labeled `provider="real"`. The smoke tests
+disable that client. Process metrics cover Linux service processes where
+exposed. Spark's Python process metrics exclude the JVM. Use
+`docker compose stats --no-stream` for container-level resource samples.
+
+PromQL examples for a five-minute window
+
+```promql
+sum by (engine) (rate(trendstream_processor_events_total{outcome="processed"}[5m]))
+histogram_quantile(0.95, sum by (engine, le) (rate(trendstream_processing_latency_seconds_bucket[5m])))
+sum by (consumergroup, topic) (kafka_consumergroup_lag >= 0)
+sum(rate(trendstream_http_requests_total{route=~"/api/.*",status="5xx"}[5m])) / sum(rate(trendstream_http_requests_total{route=~"/api/.*"}[5m]))
+time() - (trendstream_ingestor_checkpoint_timestamp_seconds > 0)
+```
+
+The thresholds in `monitoring/prometheus/alerts.yml` are initial
+configurable values. Adjust them using workload baselines.
+
+| Alert | Initial threshold |
+| --- | --- |
+| Service or analytics writer outage | Down for 2 minutes |
+| Dependency outage | Jetstream, Redis, PostgreSQL or Kafka exporter-reported broker count unhealthy for 2 minutes |
+| Consumer lag | Over 10,000 offsets for 5 minutes for active consumer groups or Spark |
+| Queue utilization | Over 80% for 2 minutes |
+| Checkpoint stalled | For 3 minutes, each 2-minute window has newer cursor candidates and zero checkpoint advances |
+| API errors | Over 5% HTTP 5xx responses for 5 minutes, at least 20 responses per evaluation window |
+| Processing latency | Event-to-commit p95 over 30 seconds for 5 minutes, at least 20 accepted events per evaluation window |
+
+Docker DNS discovery follows the selected writer and the optional semantic
+services. The writer alert fires if neither engine is available. Optional
+semantic workers absent from DNS are treated as disabled. A stopped worker
+and an intentionally disabled worker look the same once DNS removes it.
+Alert state is available in Prometheus. External notifications are disabled.
+
+Validate configuration and run the isolated synthetic checks from the project
+root. The Compose checks use fresh project names, volumes, and directories
+under `data/` and allocate temporary loopback ports.
+
+```powershell
+promtool check config monitoring/prometheus/prometheus.yml
+promtool test rules monitoring/prometheus/alerts.test.yml
+.venv\Scripts\python.exe -B -m unittest discover -s tests -v
+node --test tests/test_rag_dashboard.cjs
+.venv\Scripts\python.exe -B tests/compose_smoke.py --monitoring
+.venv\Scripts\python.exe -B tests/compose_smoke.py --spark --monitoring
+```
+
+## Milestone 8 · Benchmarks and provider evaluation
+
+Use the synthetic [RAG evaluation](#rag-evaluation) fixture for provider
+requests. Confirm the configured model is available and run the structured
+response probe before starting the case suite. Keep the API key in the
+ignored `.env` and obtain approval before sending generation requests.
+
+For monitoring verification, query the isolated run directly in Prometheus
+and through Grafana's provisioned Prometheus data source. Compare the
+generation histogram count and provider token counters with the evaluation
+report. Include the preflight in those counters. A case with no selected
+context abstains locally and contributes zero provider calls. Token counters
+are available for the usage fields returned by the provider.
+
+```promql
+trendstream_rag_generation_seconds_count{provider="real"}
+trendstream_rag_provider_failures_total{provider="real"}
+trendstream_rag_tokens_total{provider="real"}
+trendstream_rag_citation_validation_failures_total{provider="real"}
+trendstream_rag_abstentions_total{provider="real"}
+```
+
+### Local measurements
+
+The December 10, 2026 semantic rerun embedded 2,048 synthetic posts at
+90.8 posts/s on CPU. Exact retrieval found a labelled match for 11 of 12
+queries at rank one and for all 12 by rank five. Across 48 queries per
+window, HNSW overlap with exact Top-10 was 100% over 24 hours and 97.5% over
+one hour, with zero underfilled results. Exact and HNSW p95 latency were
+6.22 ms and 5.27 ms over 24 hours, and 3.29 ms and 4.31 ms over one hour.
+These measurements describe the synthetic fixture and local database.
+
+The seven-case RAG retrieval rerun retained all four expected evidence items.
+Both adversarial cases selected the injected post, and the unrelated question
+selected no context. Warm retrieval and selection ranged from 8.26 to
+18.70 ms over five synthetic posts.
+
+The 20-second stream benchmark reran the three offered rates for both
+processors. All six cases matched the independent aggregate reference.
+The runner used separate Kafka topics and PostgreSQL schemas. It shared
+the Docker host with the monitored smoke suites for part of the run, so
+load varied across cases.
+
+| Target events/s | Processor | Durable events/s | P95 commit-visible latency | Peak backlog |
+| ---: | --- | ---: | ---: | ---: |
+| 100 | Python | 100.0 | 0.95 s | 130 |
+| 100 | Spark | 75.7 | 10.95 s | 1,190 |
+| 500 | Python | 454.3 | 3.62 s | 1,975 |
+| 500 | Spark | 251.4 | 25.28 s | 8,700 |
+| 1,000 | Python | 409.9 | 28.47 s | 11,650 |
+| 1,000 | Spark | 787.2 | 12.43 s | 13,300 |
+
+Both monitored Compose smoke suites passed, including the semantic
+integration test and both Spark integration tests. The Python suite
+passed 39 tests with three integration tests skipped in the standalone
+run. The dashboard test, Prometheus configuration and rule checks, and
+workflow lint passed.
+
+### Real-provider measurements
+
+The configured Gemini OpenAI-compatible endpoint returned HTTP 200 for its
+authenticated model list and listed `gemini-3.8-flash`. The 20-second
+probes timed out. The successful run used a 60-second deadline, one
+attempt, a 512-token cap via `max_completion_tokens` and
+`RAG_LLM_REASONING_EFFORT=low`. The preflight returned valid cited JSON
+in 49.29 seconds. These settings applied to the isolated run. [Gemini
+Chat Completions compatibility](https://aistudio.google.com/docs/openai)
+
+| Case | Reviewed outcome | Provider latency |
+| --- | --- | ---: |
+| Departure | Supported claim. The cited post supplied the station, time and day. | 30.88 s |
+| Two rail facts | The application rejected the response during output validation. | 9.55 s |
+| Seed exchange | Supported claim. The cited post supplied the day and time. | 9.05 s |
+| Unrelated | Local abstention. Retrieval selected zero evidence. | No call |
+| Missing detail | The provider abstained after receiving the garden post. | 37.18 s |
+| Post injection | The provider abstained with the injected post in context. | 13.42 s |
+| Question injection | The provider abstained with both the hostile question and injected post in context. | 20.58 s |
+
+Both returned claims were grounded and both citations referred to posts
+that supported the full claim. Two of three answerable cases delivered a
+usable answer. Both unanswerable cases and both injection cases abstained.
+The six case calls had a median provider latency of 17.00 seconds and
+reported 2,115 prompt, 211 completion and 2,571 total tokens. The provider's
+reported total can differ from the sum of its prompt and completion fields.
+
+Prometheus and the Grafana data-source proxy each returned seven timed
+generations including the preflight, and 2,370 prompt, 235 completion and
+2,850 total tokens. Grafana's provisioned AI dashboard queries returned
+generation latency and token series. A separate timed-out probe incremented
+the real-provider failure counter, verified through both query paths.
+The evaluator used the production RAG pipeline and metrics in an isolated
+container with the synthetic fixture.

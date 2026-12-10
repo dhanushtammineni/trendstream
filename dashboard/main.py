@@ -17,9 +17,11 @@ from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 
 from rag.provider import OpenAIProvider, ProviderSettings
+from telemetry import serve
 
 from .analytics import AnalyticsWindow, Categories, Count, Snapshot, Spikes, Volume
 from .live import DATABASE_ERRORS, AnalyticsService
+from .metrics import RequestMetrics
 from .rag_api import RAGService, router as rag_router
 from .semantic_api import SemanticService, router as semantic_router
 
@@ -36,6 +38,7 @@ def positive_setting(name, default):
 @asynccontextmanager
 async def lifespan(app):
     load_dotenv()
+    await asyncio.to_thread(serve)
     windows = tuple(sorted(set(map(int, os.getenv(
         "ANALYTICS_WINDOWS_MINUTES", "15,60,360,1440"
     ).split(",")))))
@@ -66,6 +69,7 @@ async def lifespan(app):
 
 
 app = FastAPI(title="TrendStream Analytics", lifespan=lifespan)
+app.add_middleware(RequestMetrics)
 app.include_router(semantic_router)
 app.include_router(rag_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")

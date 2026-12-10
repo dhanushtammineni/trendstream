@@ -11,6 +11,8 @@ from dotenv import load_dotenv
 from pyspark.sql import SparkSession
 
 from processor.ownership import require_processor
+from telemetry import PROCESS_EVENTS, TRANSACTION, TRANSACTION_FAILURES, measure, record_commit, serve
+from .metrics import ACTIVE, FAILURES, record_progress
 from .sink import open_sink, write_rows
 from .transforms import parse_events, window_events
 
@@ -95,11 +97,26 @@ def start_query(spark, settings, conn):
         .option("failOnDataLoss", "true").load()
     )
     events = window_events(parse_events(records, settings.future_skew_seconds),
-                           f"{settings.watermark_seconds} seconds")
+                           f"{settings.watermark_seconds} seconds", include_event_time=True)
 
     def persist(batch, batch_id):
         started = time.perf_counter()
-        rows, accepted = write_rows(conn, batch.coalesce(1).toLocalIterator())
+        accepted_times = []
+        attempted = 0
+
+        def contributions():
+            nonlocal attempted
+            for row in batch.coalesce(1).toLocalIterator():
+                attempted += 1
+                yield row
+
+        try:
+            with measure(TRANSACTION.labels("spark"), TRANSACTION_FAILURES.labels("spark")):
+                rows, accepted = write_rows(conn, contributions(), accepted_times=accepted_times)
+        except Exception:
+            PROCESS_EVENTS.labels("spark", "failed").inc(attempted)
+            raise
+        record_commit("spark", accepted_times, rows - accepted)
         logger.info("spark_sink %s", json.dumps(dict(
             batch_id=batch_id, contribution_rows=rows, accepted_rows=accepted,
             sink_ms=round((time.perf_counter() - started) * 1000, 2),
@@ -113,18 +130,23 @@ def start_query(spark, settings, conn):
 
 
 def publish_progress(query, last):
-    for progress in query.recentProgress:
+    recent = query.recentProgress
+    for progress in recent:
         batch_id = progress["batchId"]
-        if batch_id <= last or not progress["numInputRows"]:
+        if batch_id <= last or "addBatch" not in progress.get("durationMs", {}):
             continue
+        record_progress(progress, new_batch=True)
         logger.info("spark_progress %s", json.dumps(progress, separators=(",", ":")))
         last = batch_id
+    if recent:
+        record_progress(recent[-1], new_batch=False)
     return last
 
 
 def main():
     load_dotenv()
     require_processor("spark")
+    serve()
     settings = Settings.load()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     stopping = False
@@ -141,13 +163,18 @@ def main():
         try:
             query = start_query(spark, settings, conn)
             try:
+                ACTIVE.set(1)
                 last = -1
                 logger.info("Spark analytics query started")
                 while not stopping and not query.awaitTermination(0.5):
                     last = publish_progress(query, last)
             finally:
+                ACTIVE.set(0)
                 query.stop()
                 publish_progress(query, last)
+        except Exception:
+            FAILURES.inc()
+            raise
         finally:
             spark.stop()
 

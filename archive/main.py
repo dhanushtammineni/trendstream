@@ -3,12 +3,14 @@ import asyncio
 import json
 import logging
 import os
+import signal
 import time
 
 from aiokafka import AIOKafkaConsumer
 from dotenv import load_dotenv
 
 from archive.writer import write_batch
+from telemetry import serve
 
 
 load_dotenv()
@@ -25,6 +27,9 @@ FLUSH_INTERVAL = 30
 
 
 async def run_archive():
+    await asyncio.to_thread(serve)
+    stop = asyncio.Event()
+    loop = asyncio.get_running_loop()
 
     consumer = AIOKafkaConsumer(
         os.environ["KAFKA_RAW_TOPIC"],
@@ -51,9 +56,13 @@ async def run_archive():
 
     last_flush = time.perf_counter()
 
-    await consumer.start()
-
-    logger.info("Archive consumer started")
+    stop_signals = []
+    for signum in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(signum, stop.set)
+        except NotImplementedError:
+            break
+        stop_signals.append(signum)
 
     async def flush():
         nonlocal total, last_flush
@@ -84,7 +93,9 @@ async def run_archive():
         )
 
     try:
-        while True:
+        await consumer.start()
+        logger.info("Archive consumer started")
+        while not stop.is_set():
 
             records = await consumer.getmany(
                 timeout_ms=1000,
@@ -104,11 +115,17 @@ async def run_archive():
             ):
                 await flush()
 
+        await flush()
+    except asyncio.CancelledError:
+        # Windows uses asyncio.run's SIGINT handling instead of loop handlers.
+        await flush()
+        raise
     finally:
         try:
-            await flush()
-        finally:
             await consumer.stop()
+        finally:
+            for signum in stop_signals:
+                loop.remove_signal_handler(signum)
 
 
 if __name__ == "__main__":

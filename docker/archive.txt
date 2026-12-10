@@ -1,0 +1,2 @@
+# Linux amd64 / CPython 3.11 container dependencies.
+pyarrow==26.0.1

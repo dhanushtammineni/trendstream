@@ -5,11 +5,22 @@ import asyncpg
 from pydantic import ValidationError
 from redis.exceptions import RedisError
 
+from telemetry import counter, gauge
 from .analytics import Snapshot, read_snapshot
 
 logger = logging.getLogger(__name__)
 CHANNEL = "trendstream:analytics:v1:snapshots"
 DATABASE_ERRORS = (asyncpg.PostgresError, asyncpg.InterfaceError, OSError, TimeoutError)
+REDIS_AVAILABLE = gauge("redis_available", "Latest dashboard Redis operation succeeded")
+REDIS_FAILURES = counter("redis_failures", "Failed dashboard Redis operations", "operation")
+CACHE = counter("redis_cache_lookups", "Analytics cache lookups by outcome", "outcome")
+SSE_ACTIVE = gauge("sse_connections", "Active analytics SSE streams")
+SSE_DROPPED = counter("sse_dropped_snapshots", "Snapshots replaced in slow clients' queues")
+
+
+def redis_failed(operation):
+    REDIS_AVAILABLE.set(0)
+    REDIS_FAILURES.labels(operation).inc()
 
 
 class AnalyticsService:
@@ -30,19 +41,25 @@ class AnalyticsService:
         async with self.locks[window]:
             try:
                 cached = await self.redis.get(key)
+                REDIS_AVAILABLE.set(1)
                 if cached:
                     snapshot = Snapshot.model_validate_json(cached)
                     if snapshot.window_minutes == window:
+                        CACHE.labels("hit").inc()
                         return snapshot
             except RedisError:
+                redis_failed("get")
+                CACHE.labels("error").inc()
                 return await read_snapshot(self.pool, window)
             except ValidationError:
                 pass
+            CACHE.labels("miss").inc()
             snapshot = await read_snapshot(self.pool, window)
             try:
                 await self.redis.set(key, snapshot.model_dump_json(), ex=self.ttl)
+                REDIS_AVAILABLE.set(1)
             except RedisError:
-                pass
+                redis_failed("set")
             return snapshot
 
     def fan_out(self, snapshot):
@@ -57,6 +74,7 @@ class AnalyticsService:
         for queue in self.clients[window]:
             if queue.full():
                 queue.get_nowait()
+                SSE_DROPPED.inc()
             queue.put_nowait(payload)
 
     async def publish(self):
@@ -69,7 +87,9 @@ class AnalyticsService:
                     continue
                 try:
                     receivers = await self.redis.publish(CHANNEL, snapshot.model_dump_json())
+                    REDIS_AVAILABLE.set(1)
                 except RedisError:
+                    redis_failed("publish")
                     receivers = 0
                 if not receivers or not self.subscribed:
                     self.fan_out(snapshot)
@@ -82,6 +102,7 @@ class AnalyticsService:
                     await subscription.subscribe(CHANNEL)
                     while True:
                         message = await subscription.get_message(timeout=2)
+                        REDIS_AVAILABLE.set(1)
                         if message is None:
                             continue
                         if message["type"] == "subscribe":
@@ -93,6 +114,7 @@ class AnalyticsService:
                         except ValidationError:
                             logger.warning("Invalid analytics Pub/Sub snapshot")
             except RedisError:
+                redis_failed("subscribe")
                 self.subscribed = False
                 await asyncio.sleep(2)
 
@@ -100,6 +122,7 @@ class AnalyticsService:
         queue = asyncio.Queue(maxsize=1)
         clients = self.clients[window]
         clients.add(queue)
+        SSE_ACTIVE.inc()
         try:
             if window in self.latest:
                 queue.put_nowait(self.latest[window].model_dump_json())
@@ -113,3 +136,4 @@ class AnalyticsService:
                     yield f"event: snapshot\ndata: {payload}\n\n"
         finally:
             clients.remove(queue)
+            SSE_ACTIVE.dec()

@@ -1,0 +1,103 @@
+{
+  "uid": "api-database",
+  "title": "TrendStream API and Database",
+  "tags": ["trendstream"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "15s",
+  "time": {"from":"now-1h","to":"now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "HTTP requests by status",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":0,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"reqps","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"sum by (status) (rate(trendstream_http_requests_total[$__rate_interval]))","legendFormat":"{{status}}","range":true}]
+    },
+    {
+      "id": 2,
+      "title": "HTTP latency by route",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":0,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"histogram_quantile(0.5, sum by (le, route) (rate(trendstream_http_request_seconds_bucket[$__rate_interval])))","legendFormat":"p50 {{route}}","range":true},{"refId":"B","expr":"histogram_quantile(0.95, sum by (le, route) (rate(trendstream_http_request_seconds_bucket[$__rate_interval])))","legendFormat":"p95 {{route}}","range":true},{"refId":"C","expr":"histogram_quantile(0.99, sum by (le, route) (rate(trendstream_http_request_seconds_bucket[$__rate_interval])))","legendFormat":"p99 {{route}}","range":true}]
+    },
+    {
+      "id": 3,
+      "title": "HTTP server error fraction",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":8,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"percentunit","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"(sum(rate(trendstream_http_requests_total{route=~\"/api/.*\",status=\"5xx\"}[$__rate_interval])) or vector(0)) / sum(rate(trendstream_http_requests_total{route=~\"/api/.*\"}[$__rate_interval]))","legendFormat":"API 5xx fraction","range":true}]
+    },
+    {
+      "id": 4,
+      "title": "Server errors by route",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":8,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"reqps","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"sum by (route) (rate(trendstream_http_requests_total{status=\"5xx\"}[$__rate_interval]))","legendFormat":"{{route}}","range":true}]
+    },
+    {
+      "id": 5,
+      "title": "Redis cache and failures",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":16,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"rate(trendstream_redis_cache_lookups_total[$__rate_interval])","legendFormat":"{{outcome}}","range":true},{"refId":"B","expr":"rate(trendstream_redis_failures_total[$__rate_interval])","legendFormat":"{{operation}} failure","range":true}]
+    },
+    {
+      "id": 6,
+      "title": "Redis health",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":16,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"bool","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"trendstream_redis_available","legendFormat":"Dashboard connection","range":true},{"refId":"B","expr":"redis_up","legendFormat":"Exporter connection","range":true}]
+    },
+    {
+      "id": 7,
+      "title": "PostgreSQL health and sessions",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":24,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"pg_up","legendFormat":"Reachable","range":true},{"refId":"B","expr":"pg_stat_database_numbackends{datname=\"trendstream\"}","legendFormat":"Sessions","range":true}]
+    },
+    {
+      "id": 8,
+      "title": "PostgreSQL transactions",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":24,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"rate(pg_stat_database_xact_commit{datname=\"trendstream\"}[$__rate_interval])","legendFormat":"Commits","range":true},{"refId":"B","expr":"rate(pg_stat_database_xact_rollback{datname=\"trendstream\"}[$__rate_interval])","legendFormat":"Rollbacks","range":true}]
+    },
+    {
+      "id": 9,
+      "title": "Active SSE connections",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":32,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"trendstream_sse_connections","legendFormat":"Streams","range":true}]
+    },
+    {
+      "id": 10,
+      "title": "Dropped SSE snapshots",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":32,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"rate(trendstream_sse_dropped_snapshots_total[$__rate_interval])","legendFormat":"Replaced snapshots","range":true}]
+    }
+  ]
+}

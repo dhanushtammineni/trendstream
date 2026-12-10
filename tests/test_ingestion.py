@@ -168,6 +168,8 @@ class IngestionTests(unittest.IsolatedAsyncioTestCase):
                          [main.RAW_TOPIC, main.DLQ_TOPIC, main.DLQ_TOPIC])
 
     async def test_retry_exhaustion_keeps_checkpoint_and_blocks_later_batch(self):
+        failed = main.prom.PUBLISH_FAILURES.labels("enqueue")
+        attempts = failed._value.get()
         self.checkpoint.advance(CURSOR - 1)
         self.put(post())
         self.put(post(time_us=CURSOR + 1))
@@ -178,6 +180,22 @@ class IngestionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(Checkpoint(self.path).cursor, CURSOR - 1)
         self.assertEqual(self.queue.qsize(), 1)
         self.assertEqual(self.producer.send.await_count, 2)
+        self.assertEqual(failed._value.get() - attempts, 2)
+
+    async def test_checkpoint_failure_is_visible_after_kafka_ack(self):
+        self.checkpoint.advance(CURSOR - 1)
+        self.put(post())
+        self.producer.send.return_value = self.ack()
+        failure_before = main.prom.CHECKPOINT_FAILURES._value.get()
+        ack_before = main.prom.ACKS.labels("raw")._value.get()
+        with (
+            patch.object(self.checkpoint, "advance", side_effect=OSError("fixture write failed")),
+            self.assertRaises(OSError),
+        ):
+            await main.publish_events(self.queue, self.producer, self.metrics, self.checkpoint)
+        self.assertEqual(Checkpoint(self.path).cursor, CURSOR - 1)
+        self.assertEqual(main.prom.CHECKPOINT_FAILURES._value.get() - failure_before, 1)
+        self.assertEqual(main.prom.ACKS.labels("raw")._value.get() - ack_before, 1)
 
     async def test_reconnect_waits_for_ack_and_replays_overlap(self):
         self.checkpoint.advance(CURSOR - 1)

@@ -1,17 +1,17 @@
 """Transactionally apply only newly accepted event contributions."""
 import os
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC
 
 import psycopg
 
-from processor.ownership import WRITER_BUSY, WRITER_LOCK, database_address, schema_name
+from processor.ownership import WRITER_BUSY, WRITER_LOCK, WRITER_UNLOCK, database_address, schema_name
 
 CREATE_STAGE = """
 CREATE TEMP TABLE spark_contributions (
     event_id text NOT NULL, window_start timestamptz NOT NULL, did text NOT NULL,
     hashtags text[] NOT NULL, languages text[] NOT NULL,
-    partition_id integer NOT NULL, offset_id bigint NOT NULL
+    partition_id integer NOT NULL, offset_id bigint NOT NULL, event_time_us bigint
 ) ON COMMIT DELETE ROWS
 """
 MERGE = """
@@ -44,7 +44,7 @@ WITH candidates AS MATERIALIZED (
     INSERT INTO active_users (window_start, did)
     SELECT DISTINCT window_start, did FROM accepted ON CONFLICT DO NOTHING
 )
-SELECT count(*) FROM accepted
+SELECT array_agg(event_time_us) FROM accepted
 """
 
 
@@ -55,11 +55,17 @@ def open_sink():
                          options=f"-c search_path={schema} -c timezone=UTC", **database_address()) as conn:
         if not conn.execute(WRITER_LOCK).fetchone()[0]:
             raise RuntimeError(WRITER_BUSY)
-        conn.execute(CREATE_STAGE)
-        yield conn
+        try:
+            conn.execute(CREATE_STAGE)
+            yield conn
+        finally:
+            # Wait for PostgreSQL to release ownership before a graceful handoff.
+            # A lost connection releases its lock when the server ends the session.
+            with suppress(psycopg.OperationalError):
+                conn.execute(WRITER_UNLOCK)
 
 
-def write_rows(conn, rows):
+def write_rows(conn, rows, *, accepted_times=None):
     count = 0
     with conn.transaction(), conn.cursor() as cursor:
         with cursor.copy("COPY spark_contributions FROM STDIN") as copy:
@@ -67,7 +73,10 @@ def write_rows(conn, rows):
                 window = row["window_start"]
                 window = window.replace(tzinfo=UTC) if window.tzinfo is None else window.astimezone(UTC)
                 copy.write_row((row["event_id"], window, row["did"], row["hashtags"], row["languages"],
-                                row["partition"], row["offset"]))
+                                row["partition"], row["offset"],
+                                row["event_time_us"] if accepted_times is not None else None))
                 count += 1
-        accepted = cursor.execute(MERGE).fetchone()[0] if count else 0
-    return count, accepted
+        accepted = (cursor.execute(MERGE).fetchone()[0] or []) if count else []
+    if accepted_times is not None:
+        accepted_times.extend(value / 1_000_000 for value in accepted)
+    return count, len(accepted)

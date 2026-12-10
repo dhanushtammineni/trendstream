@@ -1,8 +1,48 @@
+x-app: &app
+  image: ${APP_IMAGE:-trendstream-app:local}
+  build:
+    context: .
+    target: app
+  init: true
+  stop_grace_period: 30s
+
+x-ml: &ml
+  <<: *app
+  image: ${ML_IMAGE:-trendstream-ml:local}
+  build:
+    context: .
+    target: ml
+  volumes:
+    - type: bind
+      source: ${EMBEDDING_CACHE_PATH:-./data/ml-cache/hub}
+      target: /app/model-cache/hub
+
+x-kafka-client: &kafka-client
+  KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+  KAFKA_RAW_TOPIC: ${KAFKA_RAW_TOPIC:-bluesky.posts.raw}
+  KAFKA_DLQ_TOPIC: ${KAFKA_DLQ_TOPIC:-bluesky.posts.dlq}
+
+x-database-client: &database-client
+  DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql://trendstream:${POSTGRES_PASSWORD:-change-me}@postgres:5432/trendstream}
+
+x-metrics: &metrics
+  METRICS_HOST: 0.0.0.0
+  METRICS_PORT: "9101"
+
+x-model-settings: &model-settings
+  EMBEDDING_CACHE_PATH: /app/model-cache/hub
+  HF_HOME: /app/model-cache/hub
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-sentence-transformers/all-MiniLM-L6-v2}
+  EMBEDDING_MODEL_REVISION: ${EMBEDDING_MODEL_REVISION:-1110a243fdf4706b3f48f1d95db1a4f5529b4d41}
+  EMBEDDING_MAX_TOKENS: ${EMBEDDING_MAX_TOKENS:-128}
+  EMBEDDING_BATCH_SIZE: ${EMBEDDING_BATCH_SIZE:-32}
+  EMBEDDING_CPU_THREADS: ${EMBEDDING_CPU_THREADS:-2}
+  SEMANTIC_RETENTION_DAYS: ${SEMANTIC_RETENTION_DAYS:-30}
+
 
 services:
   kafka:
     image: apache/kafka:3.9.0
-    container_name: trendstream-kafka
     ports:
       - "127.0.0.1:9092:9092"
 
@@ -32,10 +72,9 @@ services:
 
   postgres:
     image: pgvector/pgvector:0.8.7-pg16-trixie
-    container_name: trendstream-postgres
     environment:
       POSTGRES_USER: trendstream
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
       POSTGRES_DB: trendstream
     ports:
       - "127.0.0.1:5433:5432"
@@ -44,7 +83,7 @@ services:
       - ./sql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
       - ./sql/migrations/001_semantic.sql:/docker-entrypoint-initdb.d/20-semantic.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U trendstream -d trendstream"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U trendstream -d trendstream"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -59,20 +98,170 @@ services:
       timeout: 3s
       retries: 5
 
+  kafka-init:
+    image: apache/kafka:3.9.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment: *kafka-client
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        for topic in "$$KAFKA_RAW_TOPIC" "$$KAFKA_DLQ_TOPIC"; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$KAFKA_BOOTSTRAP_SERVERS" \
+            --create --if-not-exists --topic "$$topic"
+        done
+
+  migrate:
+    <<: *app
+    command: ["python", "-m", "semantic.migrate"]
+    environment: *database-client
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  ingestor:
+    <<: *app
+    command: ["python", "-m", "ingestor.main"]
+    environment:
+      <<: [*kafka-client, *metrics]
+      JETSTREAM_URL: ${JETSTREAM_URL:-wss://jetstream2.us-east.bsky.network/subscribe?wantedCollections=app.bsky.feed.post}
+      CHECKPOINT_PATH: ${CHECKPOINT_PATH:-checkpoints/jetstream.checkpoint.json}
+      CHECKPOINT_REWIND_SECONDS: ${CHECKPOINT_REWIND_SECONDS:-5}
+    volumes:
+      - type: bind
+        source: ${CHECKPOINT_DIR:-./checkpoints}
+        target: /app/checkpoints
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    stop_grace_period: 40s
+
+  processor:
+    <<: *app
+    command: ["python", "-m", "processor.main"]
+    environment:
+      <<: [*database-client, *kafka-client, *metrics]
+      ANALYTICS_PROCESSOR: ${ANALYTICS_PROCESSOR:-python}
+      ANALYTICS_SCHEMA: ${ANALYTICS_SCHEMA:-public}
+      KAFKA_CONSUMER_GROUP: ${KAFKA_CONSUMER_GROUP:-trendstream-processor}
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    stop_signal: SIGINT
+
+  archive:
+    <<: *app
+    image: ${ARCHIVE_IMAGE:-trendstream-archive:local}
+    build:
+      context: .
+      target: archive
+    environment:
+      <<: [*kafka-client, *metrics]
+      KAFKA_ARCHIVE_GROUP: ${KAFKA_ARCHIVE_GROUP:-trendstream-archive}
+      ARCHIVE_PATH: /app/data/raw
+    volumes:
+      - type: bind
+        source: ${ARCHIVE_PATH:-./data/raw}
+        target: /app/data/raw
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    stop_signal: SIGINT
+
+  dashboard:
+    <<: *ml
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8000}:8000"
+    environment:
+      <<: [*database-client, *model-settings, *metrics]
+      REDIS_URL: redis://redis:6379/0
+      ANALYTICS_WINDOWS_MINUTES: ${ANALYTICS_WINDOWS_MINUTES:-15,60,360,1440}
+      ANALYTICS_CACHE_TTL_SECONDS: ${ANALYTICS_CACHE_TTL_SECONDS:-10}
+      ANALYTICS_SNAPSHOT_INTERVAL_SECONDS: ${ANALYTICS_SNAPSHOT_INTERVAL_SECONDS:-10}
+      ANALYTICS_HEARTBEAT_SECONDS: ${ANALYTICS_HEARTBEAT_SECONDS:-15}
+      RAG_LLM_BASE_URL: ${RAG_LLM_BASE_URL:-}
+      RAG_LLM_MODEL: ${RAG_LLM_MODEL:-}
+      RAG_LLM_API_KEY: ${RAG_LLM_API_KEY:-}
+      RAG_LLM_TIMEOUT_SECONDS: ${RAG_LLM_TIMEOUT_SECONDS:-20}
+      RAG_LLM_ATTEMPTS: ${RAG_LLM_ATTEMPTS:-2}
+      RAG_LLM_MAX_TOKENS: ${RAG_LLM_MAX_TOKENS:-512}
+      RAG_LLM_TOKEN_FIELD: ${RAG_LLM_TOKEN_FIELD:-max_completion_tokens}
+      RAG_LLM_REASONING_EFFORT: ${RAG_LLM_REASONING_EFFORT:-}
+      RAG_TOP_K: ${RAG_TOP_K:-20}
+      RAG_MIN_SIMILARITY: ${RAG_MIN_SIMILARITY:-0.35}
+      RAG_CONTEXT_TOKENS: ${RAG_CONTEXT_TOKENS:-3000}
+      RAG_SUMMARY_TTL_SECONDS: ${RAG_SUMMARY_TTL_SECONDS:-900}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=5).close()"]
+      interval: 5s
+      timeout: 6s
+      retries: 10
+      start_period: 5s
+
+  embeddings:
+    <<: *ml
+    profiles: ["semantic"]
+    command: ["python", "-m", "semantic.worker"]
+    environment:
+      <<: [*database-client, *kafka-client, *model-settings, *metrics]
+      KAFKA_EMBEDDING_GROUP: ${KAFKA_EMBEDDING_GROUP:-trendstream-embeddings}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+    stop_signal: SIGINT
+    stop_grace_period: 60s
+
+  topics:
+    <<: *ml
+    profiles: ["semantic"]
+    command: ["python", "-m", "semantic.topics"]
+    environment:
+      <<: [*database-client, *model-settings, *metrics]
+      TOPIC_WINDOW_HOURS: ${TOPIC_WINDOW_HOURS:-6}
+      TOPIC_MAX_SAMPLES: ${TOPIC_MAX_SAMPLES:-2000}
+      TOPIC_MIN_CLUSTER_SIZE: ${TOPIC_MIN_CLUSTER_SIZE:-8}
+      TOPIC_MIN_SAMPLES: ${TOPIC_MIN_SAMPLES:-4}
+      TOPIC_INTERVAL_SECONDS: ${TOPIC_INTERVAL_SECONDS:-300}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_signal: SIGINT
+    stop_grace_period: 60s
+
+  dbt:
+    profiles: ["dbt"]
+    init: true
+    image: ${DBT_IMAGE:-trendstream-dbt:local}
+    build:
+      context: .
+      target: dbt
+    volumes:
+      - ./data:/app/data
+      - type: bind
+        source: ${ARCHIVE_PATH:-./data/raw}
+        target: /app/data/raw
+        read_only: true
+
   spark:
     profiles: ["spark"]
     build:
       context: .
       dockerfile: spark_streaming/Dockerfile
-    image: trendstream-spark:3.5.8
+    image: ${SPARK_IMAGE:-trendstream-spark:3.5.8}
     environment:
-      DATABASE_URL: ${DATABASE_URL:-}
-      KAFKA_RAW_TOPIC: ${KAFKA_RAW_TOPIC:-bluesky.posts.raw}
+      <<: [*database-client, *kafka-client, *metrics]
       ANALYTICS_PROCESSOR: ${ANALYTICS_PROCESSOR:-python}
       ANALYTICS_SCHEMA: ${ANALYTICS_SCHEMA:-public}
-      ANALYTICS_DB_HOST: postgres
-      ANALYTICS_DB_PORT: "5432"
-      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
       SPARK_CHECKPOINT_PATH: ${SPARK_CHECKPOINT_PATH:-/spark-data/checkpoints/analytics}
       SPARK_WATERMARK_SECONDS: ${SPARK_WATERMARK_SECONDS:-600}
       SPARK_FUTURE_SKEW_SECONDS: ${SPARK_FUTURE_SKEW_SECONDS:-300}
@@ -84,17 +273,86 @@ services:
       SPARK_DRIVER_MEMORY: ${SPARK_DRIVER_MEMORY:-1g}
       TZ: UTC
     volumes:
-      - ./spark_streaming:/app/spark_streaming:ro
-      - ./processor:/app/processor:ro
-      - ./sql:/app/sql:ro
-      - ./tests:/app/tests:ro
       - ./data/spark:/spark-data
     depends_on:
-      kafka:
-        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       postgres:
         condition: service_healthy
     stop_grace_period: 45s
+
+  monitoring-init:
+    image: busybox:1.37.0
+    profiles: ["monitoring"]
+    command: ["sh", "-ec", "chown 65534:65534 /prometheus && chown 472:472 /grafana"]
+    volumes:
+      - ${MONITORING_DATA_DIR:-./data/monitoring}/prometheus:/prometheus
+      - ${MONITORING_DATA_DIR:-./data/monitoring}/grafana:/grafana
+
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: ["monitoring"]
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=${PROMETHEUS_RETENTION:-7d}
+      - --storage.tsdb.retention.size=${PROMETHEUS_RETENTION_SIZE:-1GB}
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - ${MONITORING_DATA_DIR:-./data/monitoring}/prometheus:/prometheus
+    depends_on:
+      monitoring-init:
+        condition: service_completed_successfully
+
+  grafana:
+    image: grafana/grafana:12.0.2
+    profiles: ["monitoring"]
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/trendstream-dashboards:ro
+      - ${MONITORING_DATA_DIR:-./data/monitoring}/grafana:/var/lib/grafana
+    depends_on:
+      monitoring-init:
+        condition: service_completed_successfully
+
+  kafka-exporter:
+    image: danielqsj/kafka-exporter:v1.9.0
+    profiles: ["monitoring"]
+    command:
+      - --kafka.server=kafka:29092
+      - --kafka.version=3.9.0
+      - --topic.filter=${KAFKA_METRICS_TOPIC_PATTERN:-^bluesky[.]posts[.](raw|dlq)$$}
+      - --group.filter=${KAFKA_METRICS_GROUP_PATTERN:-^trendstream-.*$$}
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  postgres-exporter:
+    image: quay.io/prometheuscommunity/postgres-exporter:v0.17.1
+    profiles: ["monitoring"]
+    environment:
+      DATA_SOURCE_URI: postgres:5432/trendstream?sslmode=disable
+      DATA_SOURCE_USER: ${MONITORING_POSTGRES_USER:-trendstream}
+      DATA_SOURCE_PASS: ${MONITORING_POSTGRES_PASSWORD:-${POSTGRES_PASSWORD:-change-me}}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.74.0
+    profiles: ["monitoring"]
+    environment:
+      REDIS_ADDR: redis://redis:6379
 
 volumes:
   kafka_data:

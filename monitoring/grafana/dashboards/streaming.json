@@ -1,0 +1,175 @@
+{
+  "uid": "streaming",
+  "title": "TrendStream Streaming",
+  "tags": ["trendstream"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "15s",
+  "time": {"from":"now-1h","to":"now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Ingestion and acknowledgements",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":0,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"sum by (outcome) (rate(trendstream_ingestor_frames_total[$__rate_interval]))","legendFormat":"Frame {{outcome}}","range":true},{"refId":"B","expr":"sum by (destination) (rate(trendstream_ingestor_kafka_acks_total[$__rate_interval]))","legendFormat":"Ack {{destination}}","range":true}]
+    },
+    {
+      "id": 2,
+      "title": "Kafka publishing latency",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":0,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"histogram_quantile(0.95, sum by (le, destination) (rate(trendstream_ingestor_publish_seconds_bucket[$__rate_interval])))","legendFormat":"p95 {{destination}}","range":true}]
+    },
+    {
+      "id": 3,
+      "title": "Publishing failures and reconnects",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":8,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"rate(trendstream_ingestor_publish_failures_total[$__rate_interval])","legendFormat":"{{stage}}","range":true},{"refId":"B","expr":"rate(trendstream_ingestor_reconnections_total[$__rate_interval])","legendFormat":"Reconnects","range":true}]
+    },
+    {
+      "id": 4,
+      "title": "WebSocket status",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":8,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"bool","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"trendstream_ingestor_connected","legendFormat":"Connected","range":true}]
+    },
+    {
+      "id": 5,
+      "title": "Queue utilization",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":16,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"percentunit","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"trendstream_ingestor_queue_utilization","legendFormat":"Utilization","range":true}]
+    },
+    {
+      "id": 6,
+      "title": "Queue depth and capacity",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":16,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"trendstream_ingestor_queue_depth","legendFormat":"Depth","range":true},{"refId":"B","expr":"trendstream_ingestor_queue_capacity","legendFormat":"Capacity","range":true}]
+    },
+    {
+      "id": 7,
+      "title": "Backpressure wait",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":24,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"histogram_quantile(0.95, sum by (le) (rate(trendstream_ingestor_backpressure_seconds_bucket[$__rate_interval])))","legendFormat":"p95","range":true}]
+    },
+    {
+      "id": 8,
+      "title": "Checkpoint age",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":24,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"clamp_min(time() - (trendstream_ingestor_checkpoint_timestamp_seconds > 0), 0)","legendFormat":"Age","range":true}]
+    },
+    {
+      "id": 9,
+      "title": "Checkpoint advances and recovery",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":32,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"rate(trendstream_ingestor_checkpoint_candidates_total[$__rate_interval])","legendFormat":"Candidate events","range":true},{"refId":"B","expr":"rate(trendstream_ingestor_checkpoint_writes_total[$__rate_interval])","legendFormat":"Writes","range":true},{"refId":"C","expr":"rate(trendstream_ingestor_checkpoint_failures_total[$__rate_interval])","legendFormat":"Write failures","range":true},{"refId":"D","expr":"rate(trendstream_ingestor_checkpoint_recoveries_total[$__rate_interval])","legendFormat":"Recovery connections","range":true}]
+    },
+    {
+      "id": 10,
+      "title": "Analytics events by outcome",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":32,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"sum by (engine, outcome) (rate(trendstream_processor_events_total[$__rate_interval]))","legendFormat":"{{engine}} {{outcome}}","range":true}]
+    },
+    {
+      "id": 11,
+      "title": "PostgreSQL transaction latency",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":40,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"histogram_quantile(0.95, sum by (le, engine) (rate(trendstream_postgres_transaction_seconds_bucket[$__rate_interval])))","legendFormat":"p95 {{engine}}","range":true}]
+    },
+    {
+      "id": 12,
+      "title": "PostgreSQL transaction failures",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":40,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"rate(trendstream_postgres_transaction_failures_total[$__rate_interval])","legendFormat":"{{engine}}","range":true}]
+    },
+    {
+      "id": 13,
+      "title": "Spark input and processing rate",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":48,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"trendstream_spark_input_rows_per_second","legendFormat":"Input","range":true},{"refId":"B","expr":"trendstream_spark_processed_rows_per_second","legendFormat":"Processing","range":true}]
+    },
+    {
+      "id": 14,
+      "title": "Spark micro-batch duration",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":48,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"histogram_quantile(0.95, sum by (le) (rate(trendstream_spark_batch_seconds_bucket[$__rate_interval])))","legendFormat":"p95","range":true}]
+    },
+    {
+      "id": 15,
+      "title": "Spark watermark age",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":56,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"clamp_min(time() - (trendstream_spark_watermark_timestamp_seconds > 0), 0)","legendFormat":"Watermark age","range":true}]
+    },
+    {
+      "id": 16,
+      "title": "Spark state rows",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":56,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"trendstream_spark_state_rows","legendFormat":"State rows","range":true}]
+    },
+    {
+      "id": 17,
+      "title": "Spark state memory",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":64,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"bytes","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"trendstream_spark_state_bytes","legendFormat":"State bytes","range":true}]
+    },
+    {
+      "id": 18,
+      "title": "Spark query and watermark drops",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":64,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"rate(trendstream_spark_late_events_total[$__rate_interval])","legendFormat":"Late rows/s","range":true},{"refId":"B","expr":"rate(trendstream_spark_query_failures_total[$__rate_interval])","legendFormat":"Query failures/s","range":true}]
+    }
+  ]
+}

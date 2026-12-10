@@ -1,0 +1,50 @@
+FROM python:3.11.9-slim-bookworm@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317 AS runtime
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 TZ=UTC
+RUN groupadd --gid 10001 trendstream \
+    && useradd --uid 10001 --gid 10001 --create-home trendstream
+WORKDIR /app
+USER trendstream
+
+FROM runtime AS app-deps
+USER root
+COPY docker/app.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/requirements.txt && pip check
+
+FROM app-deps AS app
+COPY telemetry.py .
+COPY ingestor ingestor
+COPY processor processor
+COPY dashboard dashboard
+COPY semantic semantic
+COPY rag rag
+COPY sql sql
+USER trendstream
+CMD ["python", "-m", "processor.main"]
+
+FROM app-deps AS archive
+COPY docker/archive.txt /tmp/archive.txt
+RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/archive.txt && pip check
+COPY --from=app /app /app
+COPY archive archive
+USER trendstream
+CMD ["python", "-m", "archive.main"]
+
+FROM app-deps AS ml
+COPY docker/ml.txt /tmp/ml.txt
+RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/ml.txt \
+    && pip install --no-cache-dir --only-binary=:all: --no-deps --index-url https://download.pytorch.org/whl/cpu "torch==2.7.1+cpu" \
+    && pip check
+COPY --from=app /app /app
+USER trendstream
+CMD ["uvicorn", "dashboard.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "15"]
+
+FROM runtime AS dbt
+USER root
+COPY docker/dbt.txt /tmp/dbt.txt
+RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/dbt.txt && pip check
+COPY analytics analytics
+WORKDIR /app/analytics
+ENV DBT_PROFILES_DIR=/app/analytics DBT_TARGET_PATH=/app/data/dbt-target \
+    DBT_LOG_PATH=/app/data/dbt-logs DBT_SEND_ANONYMOUS_USAGE_STATS=false
+USER trendstream
+CMD ["dbt", "build"]

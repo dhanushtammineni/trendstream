@@ -9,11 +9,14 @@ from pydantic import AwareDatetime, BaseModel, Field
 from semantic.config import ModelSettings, retention_days
 from semantic.embedding import Embedder, preprocess
 from semantic.store import search_embeddings
+from telemetry import counter, histogram, measure
 
 from .live import DATABASE_ERRORS
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api", tags=["Semantic analytics"])
+SEARCH_DURATION = histogram("semantic_search_seconds", "Semantic retrieval including query embedding")
+SEARCH_FAILURES = counter("semantic_search_failures", "Failed semantic retrieval calls")
 
 
 class SemanticService:
@@ -74,6 +77,11 @@ async def search(body: SearchRequest, request: Request, response: Response) -> S
 
 
 async def retrieve(body: SearchRequest, service: SemanticService, pool) -> SearchResults:
+    with measure(SEARCH_DURATION, SEARCH_FAILURES):
+        return await retrieve_matches(body, service, pool)
+
+
+async def retrieve_matches(body: SearchRequest, service: SemanticService, pool) -> SearchResults:
     text = preprocess(body.query)
     if not text:
         raise HTTPException(422, "Enter a search query")

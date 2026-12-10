@@ -28,6 +28,7 @@ class ProviderSettings:
     attempts: int = 2
     max_tokens: int = 512
     token_field: str = "max_completion_tokens"
+    reasoning_effort: str = ""
 
     @classmethod
     def from_env(cls):
@@ -43,10 +44,13 @@ class ProviderSettings:
         token_field = os.getenv("RAG_LLM_TOKEN_FIELD", "max_completion_tokens")
         if token_field not in {"max_completion_tokens", "max_tokens"}:
             raise ValueError("Invalid RAG_LLM_TOKEN_FIELD")
+        reasoning_effort = os.getenv("RAG_LLM_REASONING_EFFORT", "").strip()
+        if reasoning_effort not in {"", "none", "minimal", "low", "medium", "high", "xhigh"}:
+            raise ValueError("Invalid RAG_LLM_REASONING_EFFORT")
         return cls(url, model, os.getenv("RAG_LLM_API_KEY", "").strip(),
                    setting("RAG_LLM_TIMEOUT_SECONDS", 20, 0.1, 120, float),
                    setting("RAG_LLM_ATTEMPTS", 2, 1, 4),
-                   setting("RAG_LLM_MAX_TOKENS", 512, 64, 4096), token_field)
+                   setting("RAG_LLM_MAX_TOKENS", 512, 64, 4096), token_field, reasoning_effort)
 
 
 class Usage(BaseModel):
@@ -109,6 +113,8 @@ class OpenAIProvider:
         cfg = self.settings
         headers = {"Authorization": f"Bearer {cfg.key}"} if cfg.key else {}
         payload = {"model": cfg.model, "messages": messages, cfg.token_field: cfg.max_tokens}
+        if cfg.reasoning_effort:
+            payload["reasoning_effort"] = cfg.reasoning_effort
         for attempt in range(cfg.attempts):
             delay = 0.25 * 2**attempt
             try:

@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import json
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import perf_counter
@@ -16,21 +17,38 @@ from semantic.config import ModelSettings
 from semantic.embedding import Embedder
 
 
-async def evaluate(generate):
+async def preflight(provider):
+    posts = [dict(event_id="probe", post_text="The synthetic lantern is blue.",
+                  occurred_at=datetime(2025, 1, 1, tzinfo=UTC))]
+    sources, evidence = select_context(posts, ContextSettings(), ranked=False)
+    result = await answer("What color is the synthetic lantern?", sources, evidence, provider)
+    if result.status != "answered":
+        raise SystemExit(f"Provider preflight failed: {result.reason or result.status}")
+    if not any(re.search(r"\bblue\b", claim.text, re.IGNORECASE) for claim in result.claims):
+        raise SystemExit("Provider preflight did not return the expected synthetic fact.")
+    return {"status": "passed", "generation_ms": result.generation_ms,
+            "usage": result.usage.model_dump() if result.usage else None}
+
+
+async def evaluate(generate, *, preflight_only=False):
     load_dotenv()
     fixture = json.loads(Path(__file__).with_name("rag.json").read_text(encoding="utf-8-sig"))
     posts, cases = fixture["posts"], fixture["cases"]
     settings = ContextSettings.from_env()
-    profile = ModelSettings.from_env()
-    embedder = Embedder(profile)
     provider_settings = ProviderSettings.from_env() if generate else None
     if generate and provider_settings is None:
         raise SystemExit("Configure RAG_LLM_BASE_URL and RAG_LLM_MODEL to run generation evaluation.")
-    stamp = datetime(2025, 1, 1, tzinfo=UTC)
-    corpus = np.asarray(await embedder.encode([post["text"] for post in posts]))
-    timestamp_ids = {stamp + timedelta(seconds=i): post["id"] for i, post in enumerate(posts)}
     async with httpx.AsyncClient(trust_env=False) as client:
         provider = OpenAIProvider(provider_settings, client) if provider_settings else None
+        probe = await preflight(provider) if provider else None
+        if preflight_only:
+            print(json.dumps(probe), flush=True)
+            return
+        profile = ModelSettings.from_env()
+        embedder = Embedder(profile)
+        stamp = datetime(2025, 1, 1, tzinfo=UTC)
+        corpus = np.asarray(await embedder.encode([post["text"] for post in posts]))
+        timestamp_ids = {stamp + timedelta(seconds=i): post["id"] for i, post in enumerate(posts)}
         output = []
         for case in cases:
             started = perf_counter()
@@ -67,11 +85,15 @@ async def evaluate(generate):
                 )
             output.append(row)
     print(json.dumps(dict(mode="real_provider" if generate else "retrieval_only", model=profile.name,
-                          revision=profile.revision, rows=output), indent=2))
+                          revision=profile.revision, preflight=probe, rows=output), indent=2), flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--allow-provider-calls", action="store_true",
                         help="Send synthetic evaluation prompts to the configured provider, which may charge.")
-    asyncio.run(evaluate(parser.parse_args().allow_provider_calls))
+    parser.add_argument("--preflight-only", action="store_true", help="Run only the synthetic compatibility probe.")
+    args = parser.parse_args()
+    if args.preflight_only and not args.allow_provider_calls:
+        parser.error("--preflight-only requires --allow-provider-calls")
+    asyncio.run(evaluate(args.allow_provider_calls, preflight_only=args.preflight_only))

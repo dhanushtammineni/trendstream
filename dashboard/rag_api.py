@@ -11,10 +11,12 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validato
 from rag.pipeline import ContextSettings, Result, answer, select_context
 from rag.provider import setting
 from semantic.embedding import preprocess
+from telemetry import histogram
 
 from .semantic_api import SearchRequest, load_topics, retrieve
 
 router = APIRouter(prefix="/api", tags=["Grounded AI"])
+RETRIEVAL = histogram("rag_retrieval_seconds", "Time spent retrieving RAG evidence", "operation")
 
 
 class AskRequest(BaseModel):
@@ -100,10 +102,11 @@ async def ask(body: AskRequest, request: Request, response: Response) -> AskResu
                          start=body.start, end=body.end, retrieved=0, selected=0)
     sources, evidence = [], []
     if service.provider is not None:
-        found = await retrieve(
-            SearchRequest(query=body.question, start=body.start, end=body.end, top_k=top_k),
-            request.app.state.semantic, request.app.state.analytics.pool,
-        )
+        with RETRIEVAL.labels("ask").time():
+            found = await retrieve(
+                SearchRequest(query=body.question, start=body.start, end=body.end, top_k=top_k),
+                request.app.state.semantic, request.app.state.analytics.pool,
+            )
         sources, evidence = select_context(
             [match.model_dump() for match in found.matches], replace(config, top_k=top_k),
         )
@@ -125,7 +128,8 @@ async def topic_summary(
     started = perf_counter()
     response.headers["Cache-Control"] = "no-store"
     service = request.app.state.rag
-    run = await load_topics(request, 1, run_id=run_id, cluster_index=cluster_index)
+    with RETRIEVAL.labels("summary").time():
+        run = await load_topics(request, 1, run_id=run_id, cluster_index=cluster_index)
     if run is None or not run.topics:
         raise HTTPException(404, "Topic unavailable")
     topic = run.topics[0]

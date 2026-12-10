@@ -6,6 +6,7 @@ import asyncpg
 from dotenv import load_dotenv
 
 from processor.ownership import WRITER_BUSY, WRITER_TRANSACTION_LOCK, database_address, schema_name
+from telemetry import record_commit
 
 
 load_dotenv()
@@ -28,12 +29,13 @@ async def process_batch(pool, events):
         return await process_batch_on_connection(conn, events)
 
 
-async def process_batch_on_connection(conn, events):
+async def process_batch_on_connection(conn, events, *, event_times=None):
     processed = 0
     duplicates = 0
 
+    accepted_times = []
     async with conn.transaction():
-        for event in events:
+        for index, event in enumerate(events):
 
             inserted = await conn.fetchval(
                 """
@@ -109,5 +111,9 @@ async def process_batch_on_connection(conn, events):
             )
 
             processed += 1
+            if event_times is not None:
+                accepted_times.append(event_times[index])
 
+    if event_times is not None:
+        record_commit("python", accepted_times, duplicates)
     return processed, duplicates

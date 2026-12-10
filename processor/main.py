@@ -14,6 +14,7 @@ from processor.database import (
 )
 from processor.ownership import WRITER_BUSY, WRITER_LOCK, require_processor
 from processor.transformations import transform_event
+from telemetry import OFFSET_COMMIT_FAILURES, PROCESS_EVENTS, TRANSACTION, TRANSACTION_FAILURES, measure, serve
 
 
 load_dotenv()
@@ -29,6 +30,7 @@ logger = logging.getLogger(__name__)
 async def run_processor():
 
     require_processor("python")
+    await asyncio.to_thread(serve)
     async with await create_pool() as pool:
         async with pool.acquire() as conn:
             if not await conn.fetchval(WRITER_LOCK):
@@ -68,27 +70,29 @@ async def consume(conn):
                 max_records=500,
             )
 
-            events = []
-
-            for partition, messages in records.items():
-                for message in messages:
-                    events.append(
-                        transform_event(message.value)
-                    )
-
-            if not events:
+            messages = [message for partition in records.values() for message in partition]
+            if not messages:
                 continue
 
+            PROCESS_EVENTS.labels("python", "consumed").inc(len(messages))
             start = time.perf_counter()
-
-            processed, duplicates = await process_batch_on_connection(
-                conn,
-                events,
-            )
+            try:
+                events = [transform_event(message.value) for message in messages]
+                with measure(TRANSACTION.labels("python"), TRANSACTION_FAILURES.labels("python")):
+                    processed, duplicates = await process_batch_on_connection(
+                        conn, events, event_times=[message.value["time_us"] / 1_000_000 for message in messages],
+                    )
+            except Exception:
+                PROCESS_EVENTS.labels("python", "failed").inc(len(messages))
+                raise
 
             # Commit Kafka offsets only after the
             # database transaction succeeds.
-            await consumer.commit()
+            try:
+                await consumer.commit()
+            except Exception:
+                OFFSET_COMMIT_FAILURES.inc()
+                raise
 
             elapsed = time.perf_counter() - start
 
@@ -100,7 +104,7 @@ async def consume(conn):
                 "Duplicates=%d | Total=%d | "
                 "Total duplicates=%d | "
                 "Batch time=%.2f ms",
-                len(events),
+                len(messages),
                 processed,
                 duplicates,
                 total_processed,

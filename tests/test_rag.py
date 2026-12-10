@@ -10,6 +10,7 @@ import httpx
 from dashboard.main import app
 from dashboard.rag_api import RAGService
 from dashboard.semantic_api import PostResult, RunResult, TopicResult
+from evaluation.rag_eval import preflight
 from rag.pipeline import ContextSettings, answer, select_context
 from rag.provider import Completion, OpenAIProvider, ProviderError, ProviderSettings
 
@@ -36,6 +37,18 @@ class MockProvider:
 
 
 class PipelineTests(unittest.IsolatedAsyncioTestCase):
+    async def test_preflight_checks_the_same_citation_contract_as_answers(self):
+        for citation in ("S1", "S999"):
+            with self.subTest(citation=citation):
+                provider = MockProvider(json.dumps({
+                    "status": "answered", "claims": [{"text": "It is blue.", "source_ids": [citation]}],
+                }))
+                if citation == "S1":
+                    self.assertEqual((await preflight(provider))["status"], "passed")
+                else:
+                    with self.assertRaisesRegex(SystemExit, "response_validation_failed"):
+                        await preflight(provider)
+
     def test_filter_deduplicate_and_budget_serialized_unicode(self):
         posts = [post("🚆" * 300, "long"), post(), post(" TRAIN leaves at noon.  ", "copy"),
                  post("same ID"), post("noise", "noise", 0.1), post("nonfinite", "nan", float("nan")),
@@ -97,8 +110,21 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(seen), 2)
         self.assertEqual(seen[-1].headers["Authorization"], "Bearer test-key")
         self.assertEqual(json.loads(seen[-1].content)["max_completion_tokens"], 512)
+        self.assertNotIn("reasoning_effort", json.loads(seen[-1].content))
         self.assertEqual(result.usage.total_tokens, 15)
         self.assertGreater(result.latency_ms, 0)
+
+    async def test_optional_reasoning_effort_with_legacy_token_field(self):
+        def handler(request):
+            self.assertEqual(json.loads(request.content), {
+                "model": "mock", "messages": [], "max_tokens": 512, "reasoning_effort": "low",
+            })
+            return httpx.Response(200, json={"choices": [{"message": {"content": "{}"}}]})
+
+        settings = ProviderSettings("https://provider.test/v1", "mock",
+                                    token_field="max_tokens", reasoning_effort="low")
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            await OpenAIProvider(settings, client).generate([])
 
     async def test_timeout_rate_limit_authentication_and_malformed_output(self):
         async def delayed(_):

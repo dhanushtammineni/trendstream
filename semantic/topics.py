@@ -10,9 +10,16 @@ from time import perf_counter
 import asyncpg
 from dotenv import load_dotenv
 
+from telemetry import counter, gauge, histogram, measure, serve
+
 from .config import ModelSettings, retention_days, setting
 
 logger = logging.getLogger(__name__)
+CLUSTER_DURATION = histogram("topic_clustering_seconds", "Topic clustering computation duration")
+CLUSTER_FAILURES = counter("topic_clustering_failures", "Failed clustering computations")
+CLUSTERS = gauge("topic_clusters", "Clusters in the latest committed run")
+NOISE = gauge("topic_noise", "Noise posts in the latest committed run")
+LAST_RUN = gauge("topic_last_run_timestamp_seconds", "Time of the latest committed topic run")
 LINK_OR_HANDLE = re.compile(r"https?://\S+|(?<!\w)@[\w.-]+", re.IGNORECASE)
 
 
@@ -136,7 +143,8 @@ async def discover(pool, model_key, settings, *, now=None):
                 """, model_key, start, end, settings.max_samples,
             )
             began = perf_counter()
-            result = await asyncio.to_thread(cluster_posts, rows, settings)
+            with measure(CLUSTER_DURATION, CLUSTER_FAILURES):
+                result = await asyncio.to_thread(cluster_posts, rows, settings)
             run_id = await conn.fetchval(
                 """
                 INSERT INTO semantic_topic_runs
@@ -156,6 +164,9 @@ async def discover(pool, model_key, settings, *, now=None):
                 VALUES ($1,$2,$3,$4,$5,$6)
                 """, [(run_id, topic.index, model_key, *member) for topic in result.topics for member in topic.members],
             )
+    CLUSTERS.set(len(result.topics))
+    NOISE.set(result.noise)
+    LAST_RUN.set_to_current_time()
     logger.info("Topic run %d: %s, samples=%d, topics=%d, noise=%d, fit and persist=%.3fs",
                 run_id, result.status, len(rows), len(result.topics), result.noise, perf_counter() - began)
     return run_id
@@ -163,6 +174,7 @@ async def discover(pool, model_key, settings, *, now=None):
 
 async def main():
     load_dotenv()
+    await asyncio.to_thread(serve)
     model = ModelSettings.from_env()
     days = retention_days()
     settings = ClusterSettings.from_env(days)

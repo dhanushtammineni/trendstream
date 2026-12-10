@@ -87,8 +87,8 @@ class SparkIntegrationTests(unittest.IsolatedAsyncioTestCase):
                         await send(recovered)
                         settings.verify_checkpoint(sink)
 
-                        def fail_after_commit(conn, rows):
-                            _, accepted = write_rows(conn, rows)
+                        def fail_after_commit(conn, rows, **kwargs):
+                            _, accepted = write_rows(conn, rows, **kwargs)
                             if accepted:
                                 raise RuntimeError("Injected failure after PostgreSQL commit")
                             return 0, 0

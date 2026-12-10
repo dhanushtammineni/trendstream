@@ -114,8 +114,9 @@ def parse_events(records, future_skew_seconds=300):
     )
 
 
-def window_events(events, watermark):
+def window_events(events, watermark, *, include_event_time=False):
     if events.isStreaming:
         events = events.withWatermark("event_time", watermark).dropDuplicatesWithinWatermark(["event_id"])
+    extra = [F.unix_micros("event_time").alias("event_time_us")] if include_event_time else []
     return events.select("event_id", F.window("event_time", "1 minute").start.alias("window_start"),
-                         "did", "hashtags", "languages", "partition", "offset")
+                         "did", "hashtags", "languages", "partition", "offset", *extra)

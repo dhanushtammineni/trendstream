@@ -7,12 +7,18 @@ from datetime import UTC, datetime, timedelta
 import asyncpg
 from aiokafka import AIOKafkaConsumer
 from dotenv import load_dotenv
+from telemetry import counter, histogram, measure, serve
 
 from .config import ModelSettings, retention_days
 from .embedding import Embedder, preprocess
 from .store import Post, missing_posts, persist_embeddings
 
 logger = logging.getLogger(__name__)
+EMBEDDINGS = counter("embeddings", "Post vectors produced by successful embedding calls")
+BATCH_SIZE = histogram("embedding_batch_size", "Post texts submitted per embedding call",
+                       buckets=(1, 4, 8, 16, 32, 64, 128, 256, 512))
+INFERENCE = histogram("embedding_inference_seconds", "Worker embedding call duration")
+FAILURES = counter("embedding_failures", "Failed worker embedding calls")
 
 
 def decode_post(raw: bytes) -> Post | None:
@@ -53,7 +59,10 @@ async def process_records(consumer, records, pool, embedder, cutoff):
         logger.warning("Skipped %d malformed raw Kafka records", invalid)
     pending = await missing_posts(pool, embedder.settings, list(posts.values()))
     if pending:
-        vectors = await embedder.encode([post.text for post in pending])
+        BATCH_SIZE.observe(len(pending))
+        with measure(INFERENCE, FAILURES):
+            vectors = await embedder.encode([post.text for post in pending])
+        EMBEDDINGS.inc(len(pending))
         await persist_embeddings(pool, embedder.settings, pending, vectors)
     await consumer.commit(offsets)
     return len(pending)
@@ -75,6 +84,7 @@ async def consume(consumer, pool, embedder, days):
 
 async def main():
     load_dotenv()
+    await asyncio.to_thread(serve)
     settings = ModelSettings.from_env()
     days = retention_days()
     embedder = Embedder(settings)

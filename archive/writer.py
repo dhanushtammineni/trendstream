@@ -10,6 +10,12 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from processor.transformations import transform_event
+from telemetry import counter, histogram, measure
+
+RECORDS = counter("archive_records", "Records in published Parquet files, including replays")
+FILES = counter("archive_files", "Published Parquet files")
+WRITE_DURATION = histogram("archive_write_seconds", "Parquet batch preparation and write duration")
+WRITE_FAILURES = counter("archive_write_failures", "Failed Parquet batches")
 
 
 SCHEMA = pa.schema([
@@ -44,6 +50,11 @@ def normalize_message(message):
 
 
 def write_batch(messages, archive_path):
+    with measure(WRITE_DURATION, WRITE_FAILURES):
+        return write_partitions(messages, archive_path)
+
+
+def write_partitions(messages, archive_path):
     partitions = defaultdict(list)
 
     for message in messages:
@@ -86,6 +97,8 @@ def write_batch(messages, archive_path):
         )
 
         os.replace(temporary, destination)
+        FILES.inc()
+        RECORDS.inc(len(rows))
 
         total_rows += len(rows)
 

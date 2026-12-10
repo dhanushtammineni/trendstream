@@ -21,8 +21,10 @@
 - `semantic.topics` periodically clusters a capped recent sample in a separate
   process and prunes semantic data. Cluster indices belong to a single run.
 - `docker-compose.yml` runs Kafka 3.9.0 in KRaft mode and PostgreSQL 16 with
-  pgvector. Apply `python -m semantic.migrate` on existing volumes. Host
-  clients use loopback ports 9092 and 5433. Kafka auto-topic creation is disabled.
+  pgvector. Compose initializes topics and applies the idempotent semantic
+  migration. Host clients use loopback ports 9092 and 5433. Kafka auto-topic
+  creation is disabled. Keep the Compose project name and named volumes when
+  upgrading an existing stack.
 
 ## Ingestion recovery
 
@@ -100,7 +102,39 @@ and [Bluesky Jetstream protocol docs](https://bsky.network/docs/jetstream/).
   Use the synthetic Spark integration test and benchmark only against a local
   stack. Benchmark processors in separate topic and schema namespaces.
 
-## Remaining milestones
+## Containers and CI
 
-- Application containerization and CI/CD.
-- Prometheus, Grafana, broader automated tests and performance benchmarking.
+- Start the default stack with `docker compose up -d --build --wait`. Use the
+  `semantic`, `spark` and `dbt` profiles as documented in the README. Stop
+  the active writer before switching. Use `--scale processor=0` with Spark
+  and restore it to 1 when switching back.
+- Keep container dependency pins under `docker/`. Build PyTorch from the CPU
+  wheel index. Keep generated files and model weights out of image contexts.
+  Use Docker Desktop's WSL2 disk image location on K and keep project bind
+  mounts on K.
+- Use `tests/compose_smoke.py` and its `--spark` mode for isolated checks.
+  Both use synthetic posts and test-owned storage and retain diagnostic
+  artifacts under ignored `data/`. Preserve existing volumes.
+- CI runs on pull requests and pushes. The test-gated GHCR publish job uses
+  the built-in token for pushes to `main` and version tags. Delivery ends
+  with package publishing. Obtain approval before pushing to GitHub.
+
+## Observability
+
+- The monitoring Compose profile runs Prometheus, Grafana and Kafka, PostgreSQL
+  and Redis exporters. Persist their state under ignored `data/monitoring/` on K.
+  Keep app scrape listeners and exporters on the Compose network and bind the
+  monitoring UIs to loopback.
+- Keep labels bounded. Use route templates, engine, provider mode and fixed
+  outcomes. Keep content, identifiers, request parameters and credentials out
+  of metrics. Count durable analytics after PostgreSQL commit. Spark progress
+  and Kafka committed group offsets measure different boundaries.
+- Keep alert rules and provisioned Grafana dashboards under `monitoring/`.
+  Run `promtool check config monitoring/prometheus/prometheus.yml` and
+  `promtool test rules monitoring/prometheus/alerts.test.yml` after edits.
+  Use the isolated Compose smoke suite with `--monitoring` and
+  `--spark --monitoring`. Keep real provider calls disabled in test stacks.
+
+## Remaining work
+
+- Broader automated tests and performance benchmarking.

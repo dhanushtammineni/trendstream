@@ -8,6 +8,7 @@ SELECT pg_try_advisory_lock(
 )
 """
 WRITER_TRANSACTION_LOCK = WRITER_LOCK.replace("pg_try_advisory_lock", "pg_try_advisory_xact_lock")
+WRITER_UNLOCK = WRITER_LOCK.replace("pg_try_advisory_lock", "pg_advisory_unlock")
 WRITER_BUSY = "An analytics processor already owns these aggregate tables"
 
 

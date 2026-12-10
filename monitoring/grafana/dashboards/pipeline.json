@@ -1,0 +1,86 @@
+{
+  "uid": "pipeline",
+  "title": "TrendStream Pipeline",
+  "tags": ["trendstream"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "refresh": "15s",
+  "time": {"from":"now-1h","to":"now"},
+  "panels": [
+    {
+      "id": 1,
+      "title": "Scrape health",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":0,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"bool","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"up","legendFormat":"{{job}} / {{instance}}","range":true}]
+    },
+    {
+      "id": 2,
+      "title": "Pipeline throughput",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":0,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"sum by (destination) (rate(trendstream_ingestor_kafka_acks_total[$__rate_interval]))","legendFormat":"Kafka {{destination}}","range":true},{"refId":"B","expr":"sum by (engine) (rate(trendstream_processor_events_total{outcome=\"processed\"}[$__rate_interval]))","legendFormat":"Commit {{engine}}","range":true},{"refId":"C","expr":"rate(trendstream_archive_records_total[$__rate_interval])","legendFormat":"Parquet","range":true},{"refId":"D","expr":"rate(trendstream_embeddings_total[$__rate_interval])","legendFormat":"Embedding","range":true}]
+    },
+    {
+      "id": 3,
+      "title": "Event-to-commit latency",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":8,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"histogram_quantile(0.5, sum by (le, engine) (rate(trendstream_processing_latency_seconds_bucket[$__rate_interval])))","legendFormat":"p50 {{engine}}","range":true},{"refId":"B","expr":"histogram_quantile(0.95, sum by (le, engine) (rate(trendstream_processing_latency_seconds_bucket[$__rate_interval])))","legendFormat":"p95 {{engine}}","range":true}]
+    },
+    {
+      "id": 4,
+      "title": "Kafka backlog",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":8,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"sum by (consumergroup, topic) (kafka_consumergroup_lag >= 0)","legendFormat":"{{consumergroup}} / {{topic}}","range":true},{"refId":"B","expr":"trendstream:spark_source_lag_offsets:sum","legendFormat":"Spark source","range":true}]
+    },
+    {
+      "id": 5,
+      "title": "Process CPU",
+      "type": "timeseries",
+      "description": "CPU seconds per second, equivalent to CPU cores. Spark process metrics cover the Python driver.",
+      "gridPos": {"x":0,"y":16,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"short","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"rate(process_cpu_seconds_total[$__rate_interval])","legendFormat":"{{job}} / {{instance}}","range":true},{"refId":"B","expr":"rate(redis_cpu_user_seconds_total[$__rate_interval]) + rate(redis_cpu_sys_seconds_total[$__rate_interval])","legendFormat":"Redis","range":true}]
+    },
+    {
+      "id": 6,
+      "title": "Process and Redis memory",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":16,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"bytes","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"process_resident_memory_bytes","legendFormat":"{{job}} / {{instance}}","range":true},{"refId":"B","expr":"redis_memory_used_rss_bytes","legendFormat":"Redis","range":true}]
+    },
+    {
+      "id": 7,
+      "title": "Archive output",
+      "type": "timeseries",
+      "gridPos": {"x":0,"y":24,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"ops","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"rate(trendstream_archive_records_total[$__rate_interval])","legendFormat":"Records/s","range":true},{"refId":"B","expr":"rate(trendstream_archive_files_total[$__rate_interval])","legendFormat":"Files/s","range":true},{"refId":"C","expr":"rate(trendstream_archive_write_failures_total[$__rate_interval])","legendFormat":"Failed batches/s","range":true}]
+    },
+    {
+      "id": 8,
+      "title": "Archive batch latency",
+      "type": "timeseries",
+      "gridPos": {"x":12,"y":24,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "fieldConfig": {"defaults":{"unit":"s","min":0},"overrides":[]},
+      "targets": [{"refId":"A","expr":"histogram_quantile(0.95, sum by (le) (rate(trendstream_archive_write_seconds_bucket[$__rate_interval])))","legendFormat":"p95","range":true}]
+    }
+  ]
+}

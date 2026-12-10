@@ -17,7 +17,9 @@ from ingestor.config import (
     RAW_TOPIC,
     REPLAY_OVERLAP_US,
 )
+from ingestor import metrics as prom
 from ingestor.metrics import IngestionMetrics
+from telemetry import serve
 from ingestor.producer import create_producer
 
 
@@ -107,13 +109,16 @@ def route_message(message, metrics):
         event = validate_event(decoded)
     except (ValueError, RecursionError) as exc:
         metrics.malformed += 1
+        prom.FRAMES.labels("malformed").inc()
         raw = message.decode("utf-8", errors="replace") if isinstance(message, bytes) else message
         return PendingEvent(DLQ_TOPIC, {"error": str(exc), "raw_message": raw},
                             "invalid-event", received_at, cursor)
 
     if event is None:
         metrics.skipped += 1
+        prom.FRAMES.labels("skipped").inc()
         return None
+    prom.FRAMES.labels("raw").inc()
     return PendingEvent(RAW_TOPIC, event, event["did"], received_at, cursor)
 
 
@@ -121,44 +126,77 @@ async def receive_events(queue, metrics, checkpoint):
     retry_delay = 1
 
     while True:
+        recovering = checkpoint.cursor is not None
         url = replay_url(JETSTREAM_URL, checkpoint.cursor, REPLAY_OVERLAP_US)
         try:
             async with websockets.connect(
                 url, ping_interval=20, ping_timeout=20, open_timeout=15, close_timeout=2,
             ) as websocket:
+                prom.CONNECTED.set(1)
+                if recovering:
+                    prom.RECOVERY.inc()
                 logger.info("Connected to Jetstream (checkpoint time_us=%s)", checkpoint.cursor)
 
                 async for message in websocket:
                     retry_delay = 1
                     pending = route_message(message, metrics)
                     if pending is not None:
-                        await queue.put(pending)
+                        if pending.cursor is not None and pending.cursor > (checkpoint.cursor or 0):
+                            prom.CHECKPOINT_INPUT.inc()
+                        if queue.full():
+                            with prom.BACKPRESSURE.time():
+                                await queue.put(pending)
+                        else:
+                            queue.put_nowait(pending)
+                        prom.update_queue(queue)
 
         except (WebSocketException, OSError, TimeoutError) as exc:
             logger.warning("Jetstream disconnected (%s)", type(exc).__name__)
+        finally:
+            prom.CONNECTED.set(0)
 
         # Finish the previous connection's accepted work before choosing a cursor.
         await queue.join()
         metrics.reconnections += 1
         logger.info("Reconnecting in %d seconds", retry_delay)
         await asyncio.sleep(retry_delay)
+        prom.RECONNECTS.inc()
         retry_delay = min(retry_delay * 2, 60)
 
 
 async def deliver(producer, batch, metrics):
+    def delivery_finished(future, item, started, destination):
+        if future.cancelled():
+            return
+        prom.PUBLISH_LATENCY.labels(destination).observe(time.monotonic() - started)
+        if future.exception() is not None:
+            prom.PUBLISH_FAILURES.labels("ack").inc()
+            return
+        prom.ACKS.labels(destination).inc()
+        if destination == "raw":
+            metrics.record_published(item.received_at)
+
     pending = batch
     for attempt in range(PUBLISH_ATTEMPTS):
         failed = []
         sends = []
         async with asyncio.timeout(PUBLISH_TIMEOUT):
             for item in pending:
+                started = time.monotonic()
+                destination = "raw" if item.topic == RAW_TOPIC else "dlq"
                 try:
                     future = await producer.send(item.topic, value=item.value, key=item.key)
                 except KafkaError as exc:
+                    prom.PUBLISH_LATENCY.labels(destination).observe(time.monotonic() - started)
+                    prom.PUBLISH_FAILURES.labels("enqueue").inc()
                     failed.append(item)
                     logger.warning("Kafka enqueue failed (%s)", type(exc).__name__)
                 else:
                     sends.append((item, future))
+                    future.add_done_callback(
+                        lambda done, record=item, start=started, label=destination:
+                        delivery_finished(done, record, start, label)
+                    )
 
             results = await asyncio.gather(
                 *(future for _, future in sends), return_exceptions=True,
@@ -169,8 +207,6 @@ async def deliver(producer, batch, metrics):
                     logger.warning("Kafka delivery failed (%s)", type(result).__name__)
                 elif isinstance(result, BaseException):
                     raise result
-                elif item.topic == RAW_TOPIC:
-                    metrics.record_published(item.received_at)
 
         if not failed:
             return
@@ -191,9 +227,22 @@ async def publish_events(queue, producer, metrics, checkpoint):
             except asyncio.QueueEmpty:
                 break
 
-        await deliver(producer, batch, metrics)
+        prom.update_queue(queue)
+        try:
+            await deliver(producer, batch, metrics)
+        except TimeoutError:
+            prom.PUBLISH_FAILURES.labels("timeout").inc()
+            raise
         cursor = max((item.cursor for item in batch if item.cursor is not None), default=None)
-        await asyncio.to_thread(checkpoint.advance, cursor)
+        previous = checkpoint.cursor
+        try:
+            await asyncio.to_thread(checkpoint.advance, cursor)
+        except Exception:
+            prom.CHECKPOINT_FAILURES.inc()
+            raise
+        if checkpoint.cursor != previous:
+            prom.CHECKPOINT.set(checkpoint.cursor / 1_000_000)
+            prom.CHECKPOINT_WRITES.inc()
         for _ in batch:
             queue.task_done()
 
@@ -222,6 +271,9 @@ async def drain(queue, publisher):
 async def ingest(stop=None):
     checkpoint = Checkpoint(CHECKPOINT_PATH)
     queue = asyncio.Queue(maxsize=QUEUE_SIZE)
+    prom.CHECKPOINT.set((checkpoint.cursor or 0) / 1_000_000)
+    prom.QUEUE_CAPACITY.set(QUEUE_SIZE)
+    prom.update_queue(queue)
     metrics = IngestionMetrics()
     producer = create_producer()
     tasks = []
@@ -255,6 +307,7 @@ async def ingest(stop=None):
 
 
 async def main():
+    await asyncio.to_thread(serve)
     # asyncio.run handles Ctrl+C on Windows and Unix by cancelling the main task.
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()
