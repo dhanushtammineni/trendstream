@@ -47,7 +47,7 @@ def snapshot_received(base):
     return False
 
 
-def smoke(compose, scratch, *, spark, monitoring):
+def smoke(compose, *, spark, monitoring):
     def scalar(query):
         return compose("exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1",
                        "-U", "trendstream", "-d", "trendstream", "-Atc", query, capture=True).strip()
@@ -82,12 +82,17 @@ def smoke(compose, scratch, *, spark, monitoring):
         rejected = compose("run", "--rm", "--no-deps", "-e", "ANALYTICS_PROCESSOR=python", "processor",
                            rejected=True)
         assert "already owns these aggregate tables" in rejected
-        metadata = scratch / "spark" / "checkpoints" / "analytics" / "metadata"
-        identity = metadata.read_bytes()
+        def spark_metadata():
+            return compose("exec", "-T", "spark", "python", "-c",
+                           "from pathlib import Path; "
+                           "print(Path('/spark-data/checkpoints/analytics/metadata').read_bytes().hex())",
+                           capture=True).strip()
+
+        identity = spark_metadata()
         compose("restart", "spark")
         eventually("Spark query restarted", lambda: compose("logs", "--no-color", "spark", capture=True)
                    .count("Spark analytics query started") == 2)
-        assert metadata.read_bytes() == identity
+        assert spark_metadata() == identity
         assert scalar("SELECT sum(post_count) FROM post_counts") == str(POST_COUNT)
         return
 
@@ -95,7 +100,9 @@ def smoke(compose, scratch, *, spark, monitoring):
     assert "already owns these aggregate tables" in rejected
     eventually("raw Kafka offsets", lambda: ":0:16" in kafka_offsets("bluesky.posts.raw"))
     eventually("DLQ Kafka offset", lambda: ":0:1" in kafka_offsets("bluesky.posts.dlq"))
-    eventually("Parquet flush", lambda: any((scratch / "raw").rglob("*.parquet")))
+    eventually("Parquet flush", lambda: compose(
+        "exec", "-T", "archive", "find", "/app/data/raw", "-type", "f", "-name", "*.parquet",
+        "-print", "-quit", capture=True).strip())
     compose("run", "--rm", "--no-deps", "dbt")
     compose("run", "--rm", "--no-deps", "dbt", "python", "-c",
             "import duckdb; db = duckdb.connect('../data/analytics.duckdb', read_only=True); "
@@ -125,14 +132,19 @@ def smoke(compose, scratch, *, spark, monitoring):
             "import os, torch; assert os.getuid() != 0 and torch.version.cuda is None")
     compose("stats", "--no-stream")
 
-    checkpoint = scratch / "checkpoints" / "jetstream.checkpoint.json"
-    eventually("checkpoint", checkpoint.is_file)
-    saved = json.loads(checkpoint.read_text(encoding="utf-8"))
+    # The checkpoint is owner-readable on Linux. Compose exec uses the ingestor's UID.
+    checkpoint = "/app/checkpoints/jetstream.checkpoint.json"
+
+    def read_checkpoint():
+        return json.loads(compose("exec", "-T", "ingestor", "cat", checkpoint, capture=True))
+
+    eventually("checkpoint", read_checkpoint)
+    saved = read_checkpoint()
     compose("restart", "ingestor")
     eventually("reconnect with persisted rewind", lambda: f"cursor={saved['time_us'] - 5_000_000}" in
                compose("logs", "--no-color", "fixture", capture=True))
     eventually("replayed Kafka records", lambda: ":0:32" in kafka_offsets("bluesky.posts.raw"))
-    assert json.loads(checkpoint.read_text(encoding="utf-8")) == saved
+    assert read_checkpoint() == saved
     if monitor:
         monitor.expect("trendstream_ingestor_checkpoint_recoveries_total", [1])
         monitor.failure_checks(address, snapshot_received)
@@ -155,10 +167,9 @@ def main():
     data = ROOT / "data"
     data.mkdir(exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="compose-test-", dir=data))
-    for directory in (scratch, *(scratch / name for name in ("checkpoints", "raw", "hub", "spark"))):
-        directory.mkdir(exist_ok=True)
-        # Fixture-only bind mounts must be writable by UID 10001 on Linux.
-        directory.chmod(0o777)
+    scratch.chmod(0o755)
+    for name in ("checkpoints", "raw", "hub", "spark"):
+        (scratch / name).mkdir()
     # Use fixture settings even when a local shell exports application configuration.
     prefixes = ("ANALYTICS_", "APP_IMAGE", "ARCHIVE_", "CHECKPOINT_", "COMPOSE_", "CONTAINER_DATABASE_URL",
                 "DASHBOARD_", "DATABASE_URL", "DBT_IMAGE", "EMBEDDING_", "JETSTREAM_", "KAFKA_", "ML_IMAGE",
@@ -193,12 +204,13 @@ def main():
         services += ("archive", "dashboard")
     try:
         compose("--profile", "*", "config", "--quiet")
+        compose("run", "--rm", "--no-deps", "fixture-storage")
         compose("build", *services)
         config = json.loads(compose("--profile", "*", "config", "--format", "json", capture=True))
         images = [config["services"][name]["image"] for name in services]
         subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoTags 0}} {{.Size}} bytes",
                         *sorted(set(images))], check=True)
-        smoke(compose, scratch, spark=args.spark, monitoring=args.monitoring)
+        smoke(compose, spark=args.spark, monitoring=args.monitoring)
         print(f"Compose integration passed. Synthetic artifacts: {scratch}", flush=True)
     except BaseException:
         compose("--profile", "*", "logs", "--no-color", "--tail", "30", check=False)
