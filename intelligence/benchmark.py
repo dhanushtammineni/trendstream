@@ -61,6 +61,7 @@ async def run_case(args, engine, enabled, folder):
     names = []
     async with namespace("bi_bench", partitions=2) as (case, db, producer):
         await db.execute((ROOT / "sql/migrations/002_intelligence.sql").read_text(encoding="ascii"))
+        await db.execute((ROOT / "intelligence/003_signals.sql").read_text(encoding="ascii"))
         await seed(db)
         baseline = await storage(db)
         name = case + "-analytics"

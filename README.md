@@ -104,7 +104,7 @@ PostgreSQL instance.
 ```powershell
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 docker compose up -d --wait postgres redis
-.venv\Scripts\python.exe -B -m uvicorn dashboard.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
+.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 ```
 
 Open [the dashboard](http://127.0.0.1:8000/) or
@@ -209,7 +209,7 @@ Run these in separate terminals.
 ```powershell
 .venv\Scripts\python.exe -B -m semantic.worker
 .venv\Scripts\python.exe -B -m semantic.topics
-.venv\Scripts\python.exe -B -m uvicorn dashboard.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
+.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 ```
 
 ### Embeddings and search
@@ -353,7 +353,7 @@ no additional database migration after the semantic migration.
 .venv\Scripts\python.exe -m pip install --cache-dir data/pip-cache -r requirements.txt
 docker compose up -d --wait kafka postgres redis
 .venv\Scripts\python.exe -B -m semantic.migrate
-.venv\Scripts\python.exe -B -m uvicorn dashboard.main:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
+.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 ```
 
 Use the [semantic worker and topic discovery commands](#semantic-search-and-emerging-topics)
@@ -1049,3 +1049,140 @@ cannot establish full-system CPU or memory overhead.
 
 Milestone 14 will address saturation, repeated trials, real-data evaluation, large
 watchlists and long-duration capacity testing.
+
+## Milestone 10 · Local sentiment and anomalies
+
+### Launch and evaluate
+
+Use the existing CPU ML image and K-drive cache. The explicit download fetches public
+weights and tokenizer files. Inference and evaluation use local files only. No collected
+text goes to a model provider. Run the commands sequentially from the repository root.
+
+```powershell
+docker compose --profile intelligence --profile signals build dashboard signals
+docker compose --profile signals run --rm --no-deps signals python -m intelligence.signals download
+docker compose --profile signals run --rm --no-deps signals python -m intelligence.signals evaluate
+docker compose --profile intelligence --profile signals up -d --build --wait
+docker compose exec intelligence python -m intelligence.cli seed
+```
+
+Open [Competitive intelligence](http://127.0.0.1:8000/intelligence), choose a revision,
+entities and time range, then select **Compare**. Expand sentiment trends to inspect
+individual buckets. Add `--profile monitoring` for Grafana. For host development run
+`python -m intelligence.migrate`, `python -m intelligence.signals` and
+`python -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000` with the project
+virtual environment and the existing services. The web entry point extends the existing
+FastAPI app and serves the comparison script with the signals panel at its render hook.
+Changing that hook requires updating the bundle and browser test together.
+
+### Model and interpretation
+
+[Cardiff NLP Twitter RoBERTa sentiment](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest)
+by Cardiff NLP (Loureiro et al., TimeLMs, 2022 and Camacho-Collados et al., TweetNLP, 2022) is an English social-media
+classifier licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+The [pinned revision](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest/commit/3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7)
+has roughly 500 MB of PyTorch weights. We use the original weights and a versioned
+preprocessing profile. The model provides three native classes and reuses the existing
+CPU stack. Runtime memory exceeds weight size. Throughput on this host remains unmeasured.
+
+Only a single declared English tag (including regional variants) is eligible. Collapse
+whitespace, replace @mentions with `@user` and HTTP(S) URLs with `http`, preserve
+case and emoji, truncate to 128 tokens and take the highest softmax probability.
+The model card and configuration map indices 0, 1 and 2 to negative, neutral and positive.
+Scores use that order. Scores are uncalibrated.
+Negation, sarcasm, mixed opinions, language metadata and domain shifts can all mislead.
+The model estimates whole-post tone. An entity gets that proxy only if it is the sole
+match in its watchlist revision, even when the UI hides other entities. A sole match
+does not establish the target of an opinion. Multi-match posts still show overall tone
+in supporting conversations.
+
+### Storage, reporting and replay
+
+The migration runner applies `intelligence/003_signals.sql` after 002. It adds language
+eligibility to `bi_posts`, per-post and profile results to `bi_sentiment` and hourly
+deviations to `bi_anomalies`. A separate worker polls retained matches, newest first.
+One advisory lock serializes signals workers independently of the matching lock.
+CPU inference runs outside transactions on a worker thread with two PyTorch threads,
+a Compose limit of 1.5 CPUs and `SIGNAL_BATCH=8` (1–32). Identical normalized inputs
+share scores within a batch and across retained successful rows by SHA-256 and profile.
+Missing rows resume after restart. Empty, unknown-language, unsupported and failed
+results are unavailable. Failed inputs and missing model loads retry after five minutes.
+Retention cascades through post scores and prunes old anomalies.
+
+`POST /api/intelligence/watchlists/{id}/analytics` includes the model profile, summary,
+current and preceding per-entity distributions, net change, bucket distributions and
+post labels/status. Missing inference rows appear as pending in the UI. Derived analytics
+can lag by the existing ten-second cache window. Counts use observed entity mentions.
+Unavailable includes ambiguous matches, missing or expired evidence and pending or
+unsuccessful classifications. Coverage is classified / observed mentions. Class shares
+divide by classified mentions. Net = (positive − negative) / classified, from −1 to +1.
+Zero denominators produce null. Net change requires both periods to have sufficient
+source and aggregate coverage, retained evidence and at least 80% classification coverage.
+Partial history never certifies full upstream coverage.
+
+The worker automatically catches up on retained evidence. Older rows without language
+metadata stay unavailable unless matching archive or live replay supplies a declaration
+for the same body. For a bounded manual pass use a timezone-qualified range within
+retention (up to 90 days) and a post limit of 1–100,000. Replace the sample dates.
+The pass scores existing posts shared across revisions without creating any new matches.
+Repeat until no eligible work remains. Only retained rows can be classified.
+
+```powershell
+docker compose --profile signals stop signals
+docker compose --profile signals run --rm --no-deps signals python -m intelligence.signals backfill --start 2026-12-15T00:00:00Z --end 2026-12-16T00:00:00Z --limit 1000
+docker compose --profile signals start signals
+```
+
+### Anomaly feed
+
+`POST /api/intelligence/watchlists/{id}/anomalies` accepts the same analytics body.
+It returns up to 50 deviations for complete hours ordered newest first, including entity,
+type, UTC interval, median, observation, severity, detection time and up to three
+retained source links per record. A drop to zero can have no example posts.
+
+* Compare each closed UTC hour with the preceding `SIGNAL_HISTORY=12` consecutive
+  hours (6–168). Require retained, covered buckets under the same revision using
+  Milestone 9 live and archive boundaries. Wait ten minutes after hour close.
+* Severity = absolute deviation / max(1.4826 × median absolute deviation, floor).
+  Require `SIGNAL_Z=3.5` or higher. Count floor = max(1, square root of median).
+  The baseline median and absolute count difference must each reach `SIGNAL_MIN=10`.
+  Positive deviations for competitors are labeled competitor surges.
+* Negative share spikes and two-sided net shifts use a 0.05 floor and at least
+  0.20 absolute change. Each hour needs at least `SIGNAL_MIN` classifications and
+  80% classification coverage. These are descriptive thresholds without causal claims.
+* Reconcile the latest 24 hours approximately every minute. A unique revision,
+  entity, profile, hour and type key prevents duplicate records. Late data can
+  update or retract a deviation. Use manual backfill for older changes or longer
+  outages. It also rechecks following hours whose baselines could change.
+
+The Intelligence Grafana dashboard reports input rate, result outcomes, batch p95,
+backlog, retained post coverage, anomaly checks, model readiness and worker heartbeat.
+Worker coverage counts whole posts before attribution. No post or entity labels are exported.
+
+### Verification · 17 December 2026
+
+Local PostgreSQL 14 with synthetic fixtures and deterministic classification passed
+55 Python tests, with three opt-in Spark/semantic tests skipped. Three Node tests,
+Compose configuration and Prometheus config/rule checks passed. A tiny random-weight
+RoBERTa smoke test exercised CPU batching and truncation only. The 12 manually labeled
+examples in `intelligence.signals.EXAMPLES` include sarcasm, negation, mixed sentiment
+and ambiguous references. No pretrained predictions or accuracy measurements were
+available because the model was uncached and the download was blocked. Docker engine
+access blocked both Python and Spark integration runs. Desktop/mobile screenshot
+verification remains pending after browser startup failures. The FastAPI smoke check served
+the extended script, 59 synthetic classified mentions and a seeded anomaly with evidence.
+The populated Milestone 9 upgrade preserved existing matches and hourly counts.
+A separate-process PostgreSQL test with a mock classifier verified that matching
+continued while inference slept, a restarted worker classified a fresh match, and
+a one-post backfill processed zero rows on rerun. The test also checked exported
+backlog, coverage, inference and anomaly counters. The isolated database was stopped.
+Node tests cover loading, empty, unavailable, insufficient-history and error states.
+
+The local cache bind mount points at `data/ml-cache/hub` by default. Cache reuse
+across container restarts and live Grafana panels still need a Docker run.
+The sanity set has four expected labels per class. No examples were scored with
+the pretrained model, so accuracy, warm latency, throughput and worker memory
+are unmeasured. The 1.5 CPU limit is a configuration setting. Verification observed
+about 8.1 GB free on C and 164 GB on K. Temporary storage and verification logs
+are under ignored `data/m10/` on K. CI uses isolated PostgreSQL and deterministic
+mock inference without downloading pretrained weights or calling paid APIs.

@@ -69,7 +69,7 @@ def archive_batches(root, period, max_rows):
             if scanned + parquet.metadata.num_rows > max_rows:
                 raise ValueError("Archive row limit exceeded. Use a smaller range.")
             for batch in parquet.iter_batches(
-                batch_size=250, columns=["event_id", "did", "event_time", "text", "hashtags"]
+                batch_size=250, columns=["event_id", "did", "event_time", "text", "hashtags", "languages"]
             ):
                 scanned += batch.num_rows
                 posts = []
@@ -79,7 +79,7 @@ def archive_batches(root, period, max_rows):
                         if not row["event_id"].startswith(prefix):
                             raise ValueError("Archive event identity does not match its author")
                         posts.append(bluesky_post(row["did"], row["event_id"][len(prefix):],
-                                                  row["event_time"], row["text"], row["hashtags"] or ()))
+                                                  row["event_time"], row["text"], row["hashtags"] or (), row.get("languages")))
                 yield posts, scanned
 
 

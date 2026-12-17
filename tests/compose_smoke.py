@@ -202,6 +202,10 @@ asyncio.run(main())
     result = request(address, endpoint, query)
     assert result["unique_authors"] == 1 and len(result["posts"]) == 2
     assert any(post["source_url"].endswith("/after-restart") for post in result["posts"])
+    assert result["sentiment"]["unavailable"] == 4
+    assert request(address, endpoint.replace("/analytics", "/anomalies"), query) == []
+    with urlopen(address + "/static/intelligence.js", timeout=5) as response:
+        assert b"Unusual activity" in response.read()
     print("Intelligence restart verified with fresh evidence and four mentions", flush=True)
     with urlopen(address + "/intelligence", timeout=5) as response:
         assert b"Competitive intelligence" in response.read()
@@ -231,7 +235,7 @@ def main():
     prefixes = ("ANALYTICS_", "APP_IMAGE", "ARCHIVE_", "CHECKPOINT_", "COMPOSE_", "CONTAINER_DATABASE_URL",
                 "DASHBOARD_", "DATABASE_URL", "DBT_IMAGE", "EMBEDDING_", "JETSTREAM_", "KAFKA_", "ML_IMAGE",
                 "POSTGRES_", "RAG_", "REDIS_URL", "SEMANTIC_", "SPARK_", "TOPIC_",
-                "METRICS_", "PROMETHEUS_", "GRAFANA_", "MONITORING_", "INTELLIGENCE_")
+                "METRICS_", "PROMETHEUS_", "GRAFANA_", "MONITORING_", "INTELLIGENCE_", "SIGNAL_")
     env = {key: value for key, value in os.environ.items() if not key.startswith(prefixes)}
     env.update(COMPOSE_TEST_DIR=scratch.as_posix(), ANALYTICS_PROCESSOR="spark" if args.spark else "python")
     if args.monitoring:

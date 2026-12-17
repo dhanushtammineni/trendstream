@@ -12,8 +12,12 @@ async def main():
     load_dotenv()
     conn = await asyncpg.connect(os.environ["DATABASE_URL"], timeout=5)
     try:
-        for name in ("001_semantic.sql", "002_intelligence.sql"):
-            await conn.execute((ROOT / "sql" / "migrations" / name).read_text(encoding="utf-8"))
+        for name in (
+            "sql/migrations/001_semantic.sql",
+            "sql/migrations/002_intelligence.sql",
+            "intelligence/003_signals.sql",
+        ):
+            await conn.execute((ROOT / name).read_text(encoding="utf-8"))
             print(f"Applied {name}")
     finally:
         await conn.close()

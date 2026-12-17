@@ -4,6 +4,8 @@ from collections import Counter
 from datetime import timedelta
 
 from .matching import normalize
+from .sentiment import PROFILE
+from .distribution import enrich
 
 STOP = frozenset("the and that this with from have has are was were will for you your our their about into just can how what all out not but new more they been using use than these when who get like its now".split())
 PHRASE_WORD = re.compile(r"[^\W\d_]{3,}", re.UNICODE)
@@ -25,6 +27,10 @@ SELECT hour_start,entity_key,sum(mentions)::bigint AS mentions FROM selected GRO
 
 POST_SAMPLE = """
 SELECT p.source,p.event_id,p.occurred_at,p.source_url,p.body,p.hashtags,
+       (SELECT label FROM bi_sentiment s WHERE s.source=p.source AND s.event_id=p.event_id
+        AND s.profile=$5) AS sentiment,
+       (SELECT status FROM bi_sentiment s WHERE s.source=p.source AND s.event_id=p.event_id
+        AND s.profile=$5) AS inference_status,
        array_agg(DISTINCT m.entity_key ORDER BY m.entity_key) AS entities
 FROM bi_matches m JOIN bi_posts p USING(source,event_id)
 WHERE m.revision_id=$1 AND m.entity_key=ANY($2::text[])
@@ -90,12 +96,13 @@ def coverage(archive_ranges, start, end, facts_from, hours_from, live):
 
 
 def evidence_rows(rows):
-    return [{key: row[key] for key in ("source_url", "body", "occurred_at", "entities")} for row in rows[:20]]
+    fields = ("source_url", "body", "occurred_at", "entities", "sentiment", "inference_status")
+    return [{key: row[key] for key in fields} for row in rows[:20]]
 
 
 async def evidence(conn, revision, query, facts_from):
     sql = POST_SAMPLE.replace("LIMIT 501", "LIMIT 20")
-    rows = await conn.fetch(sql, revision, query.entities, max(query.start, facts_from), query.end)
+    rows = await conn.fetch(sql, revision, query.entities, max(query.start, facts_from), query.end, PROFILE)
     return evidence_rows(rows)
 
 
@@ -118,11 +125,8 @@ def emerging(current, previous):
     return sorted(result, key=lambda item: (-item["change"], -item["posts"], item["phrase"]))[:12]
 
 
-async def snapshot(conn, revision, query):
+async def sources(conn, revision, prior, end):
     rid = revision["id"]
-    start, end, keys = query.start, query.end, query.entities
-    prior = start - (end - start)
-    facts_from, hours_from = await conn.fetchrow("SELECT facts_from,hours_from FROM bi_state")
     live = await conn.fetchrow("""
         SELECT min(observed_from) AS observed_from,max(observed_through) AS observed_through,
                max(updated_at) AS updated_at,
@@ -138,6 +142,15 @@ async def snapshot(conn, revision, query):
             FROM bi_backfill_runs WHERE revision_id=$1 AND range_end > $2 AND range_start < $3
         ) merged
     """, rid, prior, end)
+    return live, archive_ranges
+
+
+async def snapshot(conn, revision, query):
+    rid = revision["id"]
+    start, end, keys = query.start, query.end, query.entities
+    prior = start - (end - start)
+    facts_from, hours_from = await conn.fetchrow("SELECT facts_from,hours_from FROM bi_state")
+    live, archive_ranges = await sources(conn, revision, prior, end)
     current = coverage(archive_ranges, start, end, facts_from, hours_from, live)
     previous = coverage(archive_ranges, prior, start, facts_from, hours_from, live)
     counts, trend = await period_counts(conn, rid, keys, start, end, facts_from, hours_from)
@@ -156,13 +169,13 @@ async def snapshot(conn, revision, query):
         """, rid, keys, start, end)
         authors = {row["entity_key"]: row["authors"] for row in rows}
         unique = authors.get(None, 0)
-    sample = await conn.fetch(POST_SAMPLE, rid, keys, max(start, facts_from), end)
-    previous_sample = await conn.fetch(POST_SAMPLE, rid, keys, max(prior, facts_from), start)
+    sample = await conn.fetch(POST_SAMPLE, rid, keys, max(start, facts_from), end, PROFILE)
+    previous_sample = await conn.fetch(POST_SAMPLE, rid, keys, max(prior, facts_from), start, PROFILE)
     tags = Counter(tag for row in sample[:500] for tag in set(row["hashtags"]))
     denominator = sum(counts.values())
     comparable = all(item["aggregate_range_available"] and item["source_status"] != "incomplete"
                      for item in (current, previous))
-    return {
+    result = {
         "revision_id": rid, "total_mentions": denominator, "unique_authors": unique,
         "start": start, "end": end, "previous_start": prior,
         "coverage": current, "previous_coverage": previous, "live_progress": live,
@@ -181,3 +194,5 @@ async def snapshot(conn, revision, query):
         "sampled": len(sample) > 500 or len(previous_sample) > 500,
         "posts": evidence_rows(sample),
     }
+    await enrich(conn, result, keys, facts_from, comparable)
+    return result

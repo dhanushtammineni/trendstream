@@ -114,7 +114,9 @@ class DatabaseTests(unittest.IsolatedAsyncioTestCase):
         await self.conn.execute(f"SET search_path TO {self.schema}")
         sql = (ROOT / "sql/migrations/002_intelligence.sql").read_text(encoding="ascii")
         await self.conn.execute(sql)
+        await self.conn.execute((ROOT / "intelligence/003_signals.sql").read_text(encoding="ascii"))
         await self.conn.execute(sql)
+        await self.conn.execute((ROOT / "intelligence/003_signals.sql").read_text(encoding="ascii"))
         self.project = await create_project(self.conn, "Test")
         self.payload = Watchlist(name="Comparison", entities=[
             dict(key="openai", name="OpenAI", rules=[dict(phrase="OpenAI"), dict(phrase="ChatGPT", method="alias")]),
@@ -129,6 +131,76 @@ class DatabaseTests(unittest.IsolatedAsyncioTestCase):
 
     async def total(self):
         return await self.conn.fetchval("SELECT coalesce(sum(mentions),0)::bigint FROM bi_mentions_hourly")
+
+    async def test_missing_language_enrichment_and_retry(self):
+        from dataclasses import replace
+        from intelligence.sentiment import process
+
+        post = self.post("old", datetime.now(UTC) - timedelta(minutes=5), "OpenAI update")
+        await self.writer.write(self.conn, [post], revision_id=self.revision)
+        await process(self.conn, None, 8)
+        status = "SELECT status FROM bi_sentiment"
+        self.assertEqual(await self.conn.fetchval(status), "unknown_language")
+        await self.writer.write(self.conn, [replace(post, language="en")], revision_id=self.revision)
+        await process(self.conn, None, 8)
+        self.assertEqual(await self.conn.fetchval(status), "failed")
+        await self.conn.execute("UPDATE bi_sentiment SET processed_at=now()-interval '6 minutes'")
+        await process(self.conn, lambda batch: [[0., 1., 0.]], 8)
+        self.assertEqual(await self.conn.fetchval(status), "classified")
+        self.assertEqual(await self.total(), 1)
+
+    async def test_restart_sentiment_attribution_retention_and_late_reconciliation(self):
+        from dataclasses import replace
+        from unittest.mock import Mock
+        from intelligence.anomalies import reconcile
+        from intelligence.distribution import feed
+        from intelligence.sentiment import process
+
+        hour = timedelta(hours=1)
+        end = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - 30 * hour
+        start = end - 7 * hour
+        await self.conn.execute("UPDATE bi_revisions SET effective_at=$1", start)
+        revision = await revision_config(self.conn, self.head["id"])
+        posts = [replace(self.post(f"{i}-{j}", start + i * hour, "OpenAI excellent"), language="en")
+                 for i in range(6) for j in range(20)]
+        posts.append(replace(self.post("mixed", end - hour), language="en"))
+        await self.writer.write(self.conn, posts, progress=[("fixture", 0, 1, start, end)])
+        classifier = Mock(side_effect=lambda texts: [[0., 0., 1.]] * len(texts))
+        await process(self.conn, classifier, 4, start, end)
+        await BatchWriter().write(self.conn, posts)
+        while await process(self.conn, classifier, 8):
+            pass
+        self.assertEqual(classifier.call_count, 1)
+        self.assertEqual(await self.conn.fetchval("SELECT count(*) FROM bi_sentiment"), 121)
+        query = AnalyticsQuery(start=end-hour, end=end, entities=["openai"])
+        report = await snapshot(self.conn, revision, query)
+        entity = report["entities"][0]
+        self.assertEqual(entity["sentiment"]["unavailable"], 1)
+        self.assertEqual(entity["previous_sentiment"]["net"], 1)
+        self.assertIsNone(entity["net_change"])
+        args = self.conn, revision, end-hour, end, 6, 10, 3.5
+        self.assertEqual(await reconcile(*args), (1, 0))
+        self.assertEqual(await reconcile(*args), (0, 0))
+        from intelligence.signals import scan, monitor
+        await monitor(self.conn)
+        with patch.dict(os.environ, SIGNAL_HISTORY="6", SIGNAL_MIN="10", SIGNAL_Z="3.5"):
+            await scan(self.conn, end-hour, end)
+        items = await feed(self.conn, self.revision, query, start)
+        self.assertEqual([x["kind"] for x in items], ["mention_drop"])
+        self.assertTrue(items[0]["evidence"])
+        late = [replace(self.post(f"late-{j}", end-hour, "OpenAI terrible"), language="en") for j in range(19)]
+        await self.writer.write(self.conn, late)
+        await process(self.conn, lambda texts: [[1., 0., 0.]], 20)
+        self.assertEqual(await reconcile(*args), (2, 1))
+        report = await snapshot(self.conn, revision, query)
+        self.assertEqual(report["entities"][0]["net_change"], -2)
+        self.assertEqual(report["trend"][0]["sentiment"]["openai"]["classified"], 19)
+        await self.conn.execute("UPDATE bi_sentiment SET profile='old'")
+        self.assertEqual((await snapshot(self.conn, revision, query))["sentiment"]["classified"], 0)
+        await prune(self.conn, 1, 10)
+        self.assertEqual(await self.conn.fetchval("SELECT count(*) FROM bi_sentiment"), 0)
+        self.assertEqual(await self.conn.fetchval("SELECT count(*) FROM bi_anomalies"), 0)
+        self.assertEqual((await snapshot(self.conn, revision, query))["sentiment"]["unavailable"], 20)
 
     async def test_delayed_events_and_growth_across_successor(self):
         cut = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) - timedelta(hours=2)
@@ -267,11 +339,13 @@ class DatabaseTests(unittest.IsolatedAsyncioTestCase):
 
         app = FastAPI()
         app.include_router(router)
+        from intelligence.web import anomalies
+        app.post("/api/intelligence/watchlists/{watchlist_id}/anomalies")(anomalies)
         app.state.analytics = SimpleNamespace(
             pool=SimpleNamespace(acquire=acquire), redis=SimpleNamespace(get=get, set=set_value),
         )
         endpoint = f"/api/intelligence/watchlists/{self.head['id']}/analytics"
-        when = datetime.now(UTC)
+        when = self.head["effective_at"]  # Exact inclusive cutover, independent of host clock resolution.
         query = dict(start=(when - timedelta(minutes=1)).isoformat(), end=(when + timedelta(seconds=1)).isoformat(),
                      entities=["openai", "claude"])
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1") as client:
@@ -287,6 +361,9 @@ class DatabaseTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await client.post(endpoint, json={**query, "entities": ["unknown"]})).status_code, 422)
             self.assertEqual((await client.post(endpoint, json={**query, "entities": ["openai", "openai"]})).status_code, 422)
             with patch("dashboard.intelligence_api.time.time", return_value=100):
+                feed = endpoint.replace("/analytics", "/anomalies")
+                self.assertEqual((await client.post(feed, json=query)).json(), [])
+                self.assertEqual((await client.post(feed, json={**query, "revision_id": 999})).status_code, 404)
                 first = (await client.post(endpoint, json=query)).json()
                 self.assertEqual(first["total_mentions"], 0)
                 with patch("intelligence.analytics.snapshot", side_effect=AssertionError("expected cache hit")):
@@ -295,6 +372,7 @@ class DatabaseTests(unittest.IsolatedAsyncioTestCase):
                 result = (await client.post(endpoint, json=query)).json()
                 self.assertEqual(result["total_mentions"], 2)
                 self.assertEqual(len(result["posts"]), 1)
+                self.assertEqual(result["sentiment"]["unavailable"], 2)
                 self.assertTrue(all("posts" not in json.loads(value) for value in cached.values()))
                 update = RevisionUpdate(**self.payload.model_dump(), expected_revision=self.revision)
                 await save_watchlist(self.conn, update, watchlist_id=self.head["id"])

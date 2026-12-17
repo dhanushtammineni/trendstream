@@ -36,6 +36,136 @@
       "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
       "datasource": {"type": "prometheus", "uid": "trendstream-prometheus"},
       "targets": [{"refId": "A", "expr": "sum by (outcome) (rate(trendstream_intelligence_cache_total[$__rate_interval]))", "legendFormat": "{{outcome}}"}]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Inference inputs and post outcomes / s",
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trendstream-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(trendstream_sentiment_inputs_total[5m])) or sum by (outcome) (rate(trendstream_sentiment_results_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Inference batch p95 (seconds)",
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trendstream-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(trendstream_sentiment_batch_seconds_bucket[5m])))"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Retained posts pending or failed",
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trendstream-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "trendstream_sentiment_backlog"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Classified fraction of retained posts",
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trendstream-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "trendstream_sentiment_coverage"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Anomaly reconciliation / s",
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trendstream-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (outcome) (rate(trendstream_anomaly_checks_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "Signals worker alive, model ready",
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 12,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "trendstream-prometheus"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(up{job=\"signals\"} * on(instance) (time() - trendstream_signals_heartbeat_seconds < bool 180)) or vector(0)"
+        },
+        {
+          "refId": "B",
+          "expr": "trendstream_sentiment_ready"
+        }
+      ]
     }
   ]
 }

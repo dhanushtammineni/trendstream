@@ -187,9 +187,13 @@ class BatchWriter:
                     JOIN bi_posts p USING(source,event_id)
                 """, [key[0] for key in eligible], [key[1] for key in eligible])
                 for row in stored:
+                    original = eligible[row["source"], row["event_id"]]
+                    language = row["language"]
+                    if language is None and row["body"] == original.text:
+                        language = original.language
                     eligible[row["source"], row["event_id"]] = Post(
                         row["source"], row["event_id"], row["occurred_at"], row["author"],
-                        row["source_url"], row["body"], row["hashtags"]
+                        row["source_url"], row["body"], row["hashtags"], language
                     )
             for key, post in eligible.items():
                 if not facts_from <= post.occurred_at <= now:
@@ -204,8 +208,11 @@ class BatchWriter:
             accepted = 0
             if candidates:
                 await conn.executemany("""
-                    INSERT INTO bi_posts VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING
-                """, [(p.source, p.event_id, p.occurred_at, p.author, p.url, p.text, p.hashtags)
+                    INSERT INTO bi_posts(source,event_id,occurred_at,author,source_url,body,hashtags,language)
+                    VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+                    ON CONFLICT(source,event_id) DO UPDATE SET language=excluded.language
+                    WHERE bi_posts.language IS NULL AND excluded.language IS NOT NULL
+                """, [(p.source, p.event_id, p.occurred_at, p.author, p.url, p.text, p.hashtags, p.language)
                       for p in matched.values()])
                 accepted = await conn.fetchval(MERGE, json.dumps(candidates))
             await conn.executemany("""
@@ -227,6 +234,7 @@ async def prune(conn, fact_days, aggregate_days):
               facts_from=greatest(facts_from,date_trunc('hour',clock_timestamp(),'UTC')-$1::interval),
               hours_from=greatest(hours_from,date_trunc('hour',clock_timestamp(),'UTC')-$2::interval)
         """, timedelta(days=fact_days), timedelta(days=aggregate_days))
+        await conn.execute("DELETE FROM bi_anomalies WHERE hour_start < (SELECT facts_from FROM bi_state)")
         posts = await conn.execute("""
             DELETE FROM bi_posts WHERE (source,event_id) IN (
                 SELECT source,event_id FROM bi_posts WHERE occurred_at < (SELECT facts_from FROM bi_state)

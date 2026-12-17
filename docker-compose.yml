@@ -225,6 +225,22 @@ services:
       retries: 10
       start_period: 5s
 
+  signals:
+    <<: *ml
+    profiles: ["signals"]
+    command: ["python", "-m", "intelligence.signals"]
+    environment:
+      <<: [*database-client, *model-settings, *metrics]
+      SIGNAL_BATCH: ${SIGNAL_BATCH:-8}
+      SIGNAL_HISTORY: ${SIGNAL_HISTORY:-12}
+      SIGNAL_MIN: ${SIGNAL_MIN:-10}
+      SIGNAL_Z: ${SIGNAL_Z:-3.5}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: on-failure
+    cpus: 1.5
+
   embeddings:
     <<: *ml
     profiles: ["semantic"]

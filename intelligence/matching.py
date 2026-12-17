@@ -24,9 +24,16 @@ class Post:
     url: str
     text: str
     hashtags: tuple[str, ...]
+    language: str | None = None
 
 
-def bluesky_post(did, key, timestamp, text, hashtags):
+def bluesky_post(did, key, timestamp, text, hashtags, languages=None):
+    language = None
+    if isinstance(languages, (list, tuple)) and languages:
+        language = "other"
+        if len(languages) == 1 and isinstance(languages[0], str):
+            if re.fullmatch(r"en(?:-[a-z0-9]{1,8})*", languages[0].lower()):
+                language = "en"
     if not DID.fullmatch(did) or not RECORD_KEY.fullmatch(key) or key in {".", ".."}:
         raise ValueError("Invalid Bluesky record identity")
     if not isinstance(text, str) or "\0" in text or len(text) > 4096:
@@ -36,7 +43,7 @@ def bluesky_post(did, key, timestamp, text, hashtags):
                          if isinstance(tag, str) and 0 < len(tag) <= 128 and "\0" not in tag
                          and not any(0xD800 <= ord(char) <= 0xDFFF for char in tag)}))[:64]
     return Post("bluesky", f"{did}:{COLLECTION}:{key}", timestamp, did,
-                f"https://bsky.app/profile/{did}/post/{key}", text, tags)
+                f"https://bsky.app/profile/{did}/post/{key}", text, tags, language)
 
 
 def decode_event(event):
@@ -48,7 +55,7 @@ def decode_event(event):
         raise ValueError("Invalid timestamp")
     record = commit["record"]
     return bluesky_post(event["did"], commit["rkey"], EPOCH + timedelta(microseconds=time_us),
-                        record["text"], extract_hashtags(record))
+                        record["text"], extract_hashtags(record), record.get("langs"))
 
 
 def phrase_pattern(phrase):

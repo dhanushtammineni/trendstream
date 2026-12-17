@@ -19,6 +19,8 @@
 !rag/*.py
 !intelligence/
 !intelligence/*.py
+!intelligence/*.sql
+!intelligence/*.js
 !sql/
 !sql/**/*.sql
 !analytics/

@@ -46,6 +46,12 @@ scrape_configs:
         type: A
         port: 9101
         refresh_interval: 15s
+  - job_name: signals
+    dns_sd_configs:
+      - names: ["signals"]
+        type: A
+        port: 9101
+        refresh_interval: 15s
   - job_name: intelligence
     dns_sd_configs:
       - names: ["intelligence"]

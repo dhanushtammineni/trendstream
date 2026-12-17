@@ -37,7 +37,7 @@ RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/ml.txt \
     && pip check
 COPY --from=app /app /app
 USER trendstream
-CMD ["uvicorn", "dashboard.main:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "15"]
+CMD ["uvicorn", "intelligence.web:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "15"]
 
 FROM runtime AS dbt
 USER root
