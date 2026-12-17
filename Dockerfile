@@ -17,6 +17,7 @@ COPY processor processor
 COPY dashboard dashboard
 COPY semantic semantic
 COPY rag rag
+COPY intelligence intelligence
 COPY sql sql
 USER trendstream
 CMD ["python", "-m", "processor.main"]

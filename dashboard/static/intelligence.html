@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TrendStream Intelligence</title>
+  <link rel="stylesheet" href="/static/dashboard.css">
+  <link rel="stylesheet" href="/static/intelligence.css">
+  <script src="/static/intelligence.js" defer></script>
+</head>
+<body>
+<header class="topbar"><div class="shell topline">
+  <a class="brand" href="/intelligence"><span class="brand-mark" aria-hidden="true">↗</span>TrendStream Intelligence</a>
+  <a class="intelligence-nav" href="/">Live analytics</a>
+</div></header>
+<main class="shell intelligence">
+  <div class="heading"><div><h1>Competitive intelligence</h1><p>Compare how tracked brands and products are discussed on Bluesky.</p></div></div>
+  <section class="card filters" aria-label="Comparison filters">
+    <label>Project<select id="project"></select></label>
+    <label>Watchlist<select id="watchlist"></select></label>
+    <label>Revision<select id="revision"></select></label>
+    <form id="report-form">
+      <label>From (local time)<input id="start" type="datetime-local" required></label>
+      <label>To (local time)<input id="end" type="datetime-local" required></label>
+      <button type="submit">Compare</button>
+    </form>
+    <fieldset id="entities"><legend>Brands and products</legend><div id="entity-choices"></div></fieldset>
+    <details id="management">
+      <summary>Manage projects and watchlists</summary>
+      <form id="project-form"><label>Project name<input name="name" required maxlength="120"></label><button value="create">Create project</button><button value="rename">Rename selected project</button></form>
+      <form id="watchlist-form">
+        <label>Watchlist name<input id="watchlist-name" required maxlength="120"></label>
+        <div id="editor-entities"></div>
+        <div class="editor-actions">
+          <button type="button" id="add-entity">Add brand or product</button>
+          <button type="submit" value="create">Create watchlist</button>
+          <button type="submit" value="edit" id="save-revision">Save new revision</button>
+        </div>
+      </form>
+      <p id="management-status" role="status"></p>
+    </details>
+  </section>
+  <p id="report-status" class="report-status" role="status" aria-live="polite">Loading watchlists…</p>
+  <section id="results" class="grid" aria-label="Competitive intelligence results" hidden>
+    <article class="card metric"><h2>Total mentions</h2><p class="value" id="mentions"></p></article>
+    <article class="card metric"><h2>Unique authors</h2><p class="value" id="authors"></p></article>
+    <article class="card full"><div class="panel-heading"><h2>Competitor comparison</h2><span>Growth against the preceding equal-length period</span></div>
+      <div class="table-scroll"><table><thead><tr><th>Brand or product</th><th>Mentions</th><th>Authors</th><th>Growth</th><th>Share of voice</th></tr></thead><tbody id="comparison"></tbody></table></div>
+    </article>
+    <article class="card full"><div class="panel-heading"><h2>Mention activity</h2><span id="trend-range"></span></div>
+      <canvas id="mention-chart" role="img" aria-label="Mentions by brand and time"></canvas><div id="chart-legend"></div>
+      <details><summary>View trend data</summary><div class="table-scroll" id="trend-table"></div></details>
+    </article>
+    <article class="card"><h2>Associated hashtags</h2><ul id="brand-tags"></ul></article>
+    <article class="card"><h2>Emerging phrases</h2><ul id="phrases"></ul></article>
+    <article class="card full"><h2>Supporting conversations</h2><ol id="evidence"></ol></article>
+  </section>
+</main>
+</body>
+</html>

@@ -1,0 +1,33 @@
+.intelligence .filters { display: flex; flex-wrap: wrap; align-items: end; gap: 14px; }
+.intelligence label { display: grid; gap: 5px; min-width: 0; max-width: 100%; }
+.intelligence input, .intelligence select { min-width: 0; max-width: 100%; }
+.intelligence input:not([type=checkbox]) { color: inherit; background: #101725; padding: 9px; border: 1px solid var(--border); border-radius: 8px; font: inherit; }
+.intelligence form, .editor-actions, #entity-choices { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.intelligence fieldset, #management, #editor-entities { flex-basis: 100%; min-width: 0; }
+.intelligence fieldset { border: 1px solid var(--border); border-radius: 8px; }
+.intelligence legend, .report-status, .intelligence summary { color: var(--muted); font-size: .9rem; }
+#entity-choices label { display: flex; align-items: center; padding: 4px; }
+.intelligence summary { cursor: pointer; margin-block: 8px; }
+#management form { margin-top: 12px; }
+#editor-entities fieldset { margin: 8px 0; padding: 12px; }
+.entity-fields, .rule-fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.rule-fields { margin: 10px 0; }
+#management-status, .report-status { margin-block: 14px; }
+.report-status[data-state=error], #management-status[data-state=error] { color: #ff9d9d; }
+.report-status[data-state=partial] { color: #ffd288; }
+.table-scroll { overflow-x: auto; }
+#trend-table { max-height: 320px; }
+.intelligence table { border-collapse: collapse; width: 100%; font-size: .9rem; white-space: nowrap; }
+.intelligence td, .intelligence th { text-align: right; padding: 9px; border-bottom: 1px solid var(--border); }
+.intelligence td:first-child, .intelligence th:first-child { text-align: left; }
+#chart-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: .85rem; }
+#evidence { list-style: none; padding: 0; }
+#evidence li { padding-block: 12px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+#evidence a { color: var(--accent); }
+#evidence p { margin: 8px 0; white-space: pre-wrap; }
+#evidence small { color: var(--muted); }
+#brand-tags, #phrases { padding-left: 20px; line-height: 1.9; }
+@media (max-width: 600px) {
+  .intelligence .filters > label, #report-form, #report-form label { width: 100%; }
+  .intelligence canvas { height: 180px; }
+}

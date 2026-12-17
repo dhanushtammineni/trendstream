@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 import time
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -159,10 +160,66 @@ def smoke(compose, *, spark, monitoring):
             "python", "-m", "unittest", "discover", "-s", "tests", "-p", "test_semantic_integration.py", "-v")
 
 
+def intelligence_smoke(compose, *, monitoring):
+    compose("up", "-d", "--wait", "--wait-timeout", "120", "dashboard", "intelligence")
+    compose("exec", "-T", "intelligence", "python", "-m", "intelligence.cli", "seed")
+    address = "http://" + compose("port", "dashboard", "8000", capture=True).strip()
+    projects = request(address, "/api/intelligence/projects")
+    watchlist = projects[0]["watchlists"][0]
+    endpoint = f"/api/intelligence/watchlists/{watchlist['id']}/analytics"
+    stamp = datetime.now(UTC)
+    event = {"kind": "commit", "did": "did:plc:synthetic-intelligence", "time_us": int(stamp.timestamp() * 1_000_000),
+             "commit": {"collection": "app.bsky.feed.post", "operation": "create", "rkey": "demo",
+                        "record": {"text": "OpenAI ChatGPT and Anthropic Claude model #synthetic"}}}
+    produce = """import asyncio, os, sys
+from aiokafka import AIOKafkaProducer
+async def main():
+    async with AIOKafkaProducer(bootstrap_servers=os.environ["KAFKA_BOOTSTRAP_SERVERS"]) as producer:
+        for _ in range(2):
+            await producer.send_and_wait(os.environ["KAFKA_RAW_TOPIC"], sys.argv[1].encode())
+asyncio.run(main())
+"""
+    compose("exec", "-T", "intelligence", "python", "-c", produce, json.dumps(event))
+    query = {"start": (stamp - timedelta(minutes=1)).isoformat(),
+             "end": (stamp + timedelta(microseconds=1)).isoformat(),
+             "entities": ["openai", "anthropic"]}
+    eventually("Intelligence report", lambda: request(address, endpoint, query)["total_mentions"] == 2)
+    compose("restart", "intelligence")
+    eventually("Intelligence worker restarted", lambda: compose(
+        "exec", "-T", "intelligence", "python", "-c",
+        "import os; assert os.getuid() != 0", capture=True
+    ) is not None)
+    result = request(address, endpoint, query)
+    assert result["total_mentions"] == 2 and result["unique_authors"] == 1
+    assert len(result["posts"]) == 1 and result["posts"][0]["source_url"].startswith("https://bsky.app/")
+    # A running container alone cannot prove that consumption resumed after restart.
+    fresh = datetime.now(UTC)
+    event["time_us"] = int(fresh.timestamp() * 1_000_000)
+    event["commit"]["rkey"] = "after-restart"
+    query["end"] = (fresh + timedelta(microseconds=1)).isoformat()
+    compose("exec", "-T", "intelligence", "python", "-c", produce, json.dumps(event))
+    eventually("fresh Intelligence event after restart", lambda: request(address, endpoint, query)["total_mentions"] == 4)
+    result = request(address, endpoint, query)
+    assert result["unique_authors"] == 1 and len(result["posts"]) == 2
+    assert any(post["source_url"].endswith("/after-restart") for post in result["posts"])
+    print("Intelligence restart verified with fresh evidence and four mentions", flush=True)
+    with urlopen(address + "/intelligence", timeout=5) as response:
+        assert b"Competitive intelligence" in response.read()
+    if monitoring:
+        monitor = Monitoring(compose, eventually, request)
+        monitor.expect('up{job="intelligence"}', [1])
+        dashboard = "/api/dashboards/uid/trendstream-intelligence"
+        eventually("Intelligence Grafana dashboard", lambda: monitor.grafana_request(dashboard)["dashboard"]["panels"])
+        for panel in monitor.grafana_request(dashboard)["dashboard"]["panels"]:
+            for target in panel["targets"]:
+                assert monitor.query(target["expr"].replace("$__rate_interval", "1m"), grafana=True)["status"] == "success"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--spark", action="store_true")
     parser.add_argument("--monitoring", action="store_true")
+    parser.add_argument("--intelligence", action="store_true")
     args = parser.parse_args()
     data = ROOT / "data"
     data.mkdir(exist_ok=True)
@@ -174,7 +231,7 @@ def main():
     prefixes = ("ANALYTICS_", "APP_IMAGE", "ARCHIVE_", "CHECKPOINT_", "COMPOSE_", "CONTAINER_DATABASE_URL",
                 "DASHBOARD_", "DATABASE_URL", "DBT_IMAGE", "EMBEDDING_", "JETSTREAM_", "KAFKA_", "ML_IMAGE",
                 "POSTGRES_", "RAG_", "REDIS_URL", "SEMANTIC_", "SPARK_", "TOPIC_",
-                "METRICS_", "PROMETHEUS_", "GRAFANA_", "MONITORING_")
+                "METRICS_", "PROMETHEUS_", "GRAFANA_", "MONITORING_", "INTELLIGENCE_")
     env = {key: value for key, value in os.environ.items() if not key.startswith(prefixes)}
     env.update(COMPOSE_TEST_DIR=scratch.as_posix(), ANALYTICS_PROCESSOR="spark" if args.spark else "python")
     if args.monitoring:
@@ -202,6 +259,8 @@ def main():
     services = ("ingestor", "spark") if args.spark else ("ingestor", "archive", "dashboard", "dbt")
     if args.spark and args.monitoring:
         services += ("archive", "dashboard")
+    if args.intelligence:
+        services += ("intelligence", "dashboard") if "dashboard" not in services else ("intelligence",)
     try:
         compose("--profile", "*", "config", "--quiet")
         compose("run", "--rm", "--no-deps", "fixture-storage")
@@ -211,6 +270,8 @@ def main():
         subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoTags 0}} {{.Size}} bytes",
                         *sorted(set(images))], check=True)
         smoke(compose, spark=args.spark, monitoring=args.monitoring)
+        if args.intelligence:
+            intelligence_smoke(compose, monitoring=args.monitoring)
         print(f"Compose integration passed. Synthetic artifacts: {scratch}", flush=True)
     except BaseException:
         compose("--profile", "*", "logs", "--no-color", "--tail", "30", check=False)

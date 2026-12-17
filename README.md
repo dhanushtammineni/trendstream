@@ -840,3 +840,212 @@ generation latency and token series. A separate timed-out probe incremented
 the real-provider failure counter, verified through both query paths.
 The evaluator used the production RAG pipeline and metrics in an isolated
 container with the synthetic fixture.
+
+## Milestone 9 · TrendStream Intelligence
+
+TrendStream Intelligence is a competitive intelligence and social listening view for product
+teams and researchers. Use a watchlist to compare product launch conversations, track which
+competitors are discussed together, and inspect the public posts behind a change in activity.
+
+### Launch
+
+From the repository root, start the existing stack and the optional Intelligence worker:
+
+```powershell
+docker compose --profile intelligence up -d --build --wait
+docker compose exec intelligence python -m intelligence.cli seed
+```
+
+Open [Competitive intelligence](http://127.0.0.1:8000/intelligence). The optional seed creates
+**AI Industry Competitive Intelligence** with OpenAI, Anthropic, Google AI, and DeepSeek.
+It uses configured phrases, aliases, context and exclusions. Re-running it preserves edits
+and produces no synthetic analytics. Counts appear only after matching eligible live or
+archived posts. The existing dashboard remains at [Live analytics](http://127.0.0.1:8000/).
+
+To enable editing in the loopback dashboard, set `INTELLIGENCE_LOCAL_MANAGEMENT=1` in the
+local environment and recreate the dashboard service. With Compose the dashboard is
+published only on loopback, and the write routes accept loopback or the Docker private
+bridge gateway. The routes require JSON and reject cross-origin and forwarded requests.
+Keep management disabled on shared deployments and behind reverse proxies. Workspace keys
+scope the schema for future isolation and provide no authentication or authorization. The
+read endpoints also assume trusted access to the loopback dashboard.
+
+### Architecture and revision cutover
+
+The lightweight worker reads the raw topic with `KAFKA_INTELLIGENCE_GROUP` (default
+`trendstream-intelligence`). It uses bounded batches and compiled phrase indexes.
+Python and Spark continue to own the existing analytics tables as before. Batch matching,
+archive writes, configuration changes, and Intelligence retention coordinate through a
+PostgreSQL transaction lock used only by Intelligence. A busy backfill can compete for
+database resources but cannot hold the existing analytics writer lock.
+
+Migration `002_intelligence.sql` adds `bi_projects`, `bi_watchlists`, `bi_revisions`,
+`bi_entities`, `bi_rules`, `bi_posts`, `bi_matches`, `bi_mentions_hourly`,
+`bi_live_progress`, `bi_backfill_runs`, `bi_state`, and `bi_seeds`. The existing Compose
+migration service applies both migrations on startup. For host development use
+`.venv\Scripts\python.exe -B -m intelligence.migrate` with the local PostgreSQL connection.
+The source key and external event ID identify evidence. Revisions preserve rule definitions,
+and the per-entity match stores the winning rule and confidence tier.
+
+Within each watchlist, an event uses the last revision whose database-assigned
+`effective_at` is less than or equal to its Jetstream timestamp. A delayed event uses the
+revision in force at event time. Events preceding the first revision need explicit backfill.
+An edit requires the current revision ID, and a concurrent stale edit returns HTTP 409.
+The database atomically writes newly matched evidence, increments hourly counts from inserted
+match rows, and advances per-partition progress. Kafka offsets are committed after that
+transaction. If Kafka commit fails, restart re-acknowledges the already durable offsets.
+A duplicate event at a new offset or a repeat archive scan is deduplicated by
+revision, entity, source and event ID. Keep the raw topic identity stable for each
+Intelligence database. If a topic is deleted and recreated with offsets starting at zero,
+use a fresh Intelligence namespace.
+
+Matching uses Unicode NFKC, case folding, whitespace normalization and word boundaries.
+Required context is any configured term within 100 normalized characters of a hit.
+An exclusion anywhere in the post vetoes that rule. Other rules may still match the entity.
+A literal rule takes precedence over a context-qualified rule, followed by configuration
+order. The stored confidence tier describes the rule and is not a probability. Specify
+distinctive aliases and contextual rules for terms such as Apple, Spark, Python or Gemini.
+Each entity is counted independently, including products with a configured parent brand.
+
+### Retention, replay and backfill
+
+`INTELLIGENCE_FACT_DAYS` defaults to 30 for evidence and exact mention facts.
+`INTELLIGENCE_AGGREGATE_DAYS` defaults to 90 for hourly counts. Both cutoffs advance on UTC
+hour boundaries. The worker advances the durable cutoff before pruning up to 2,000 rows
+per table per pass. It repeats passes until caught up and checks at least once a minute
+while running. This affects only Intelligence data. Revisions remain available after their
+counts expire. The cutoff never moves backward, so increasing a setting extends future
+retention and cannot restore expired coverage. Run the worker to enforce pruning.
+
+Kafka replay and archive backfill cannot add matches before the fact cutoff. Keeping this
+write fence while hourly aggregates survive prevents double counting after fact deletion.
+Aggregate-only ranges can return whole-hour totals. Partial older hours are unavailable.
+Exact distinct-author counts require retained facts over the whole requested range.
+Evidence can be returned for the retained portion of a mixed range.
+
+Backfill is a local operator command. It scans selected Parquet partitions under
+`ARCHIVE_PATH` (default `data/raw`), with a seven-day, 2,000-file and configurable row
+limit (250,000 by default, up to one million). Use timezone-qualified bounds and IDs
+from the watchlist API. Replace the example date and IDs with values in your local archive.
+
+```powershell
+.venv\Scripts\python.exe -B -m intelligence.cli backfill --watchlist 1 --revision 1 --start 2026-12-12T00:00:00Z --end 2026-12-13T00:00:00Z
+```
+
+Backfill evaluates the explicit revision even for events before its live cutover. It uses
+the same fact keys as the live worker. An interrupted scan can leave committed batches,
+and rerunning it is safe. A completion marker means the selected local archive was
+scanned. It does not certify the upstream feed or imply every hourly partition existed.
+Live coverage intersects the observed event-time span with the revision's active interval
+`[effective_at, next_effective_at)`. A delayed post belongs to the revision active at its
+event timestamp. An event exactly at cutover belongs to the successor. The last observed
+microsecond is included, subject to that cutover.
+
+For each comparison period and trend bucket, `source_status` is `archive_scanned` for a
+fully scanned range or `live_observed` for a range within the eligible live span. A
+`mixed` range needs both sources. Adjacent or overlapping scans can extend either end
+of the live interval, including before activation or after replacement. A gap yields
+`incomplete`. The chart leaves gaps where zero counts cannot be distinguished from
+missing data. Growth and absolute change require coverage and retained aggregate
+boundaries for both periods. Observed timestamps can span gaps across partitions,
+and neither live observation nor a local scan guarantees source completeness.
+
+### API and metrics
+
+All routes below use the `/api/intelligence` prefix. FastAPI exposes request schemas at
+[OpenAPI docs](http://127.0.0.1:8000/docs).
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /projects` | List local projects and watchlists. |
+| `POST /projects` | Create a project with `{"name":"AI research"}`. |
+| `PUT /projects/{project_id}` | Rename a project. |
+| `POST /projects/{project_id}/watchlists` | Create a named watchlist and its first revision. |
+| `GET /watchlists/{watchlist_id}` | Read the active configuration and recent revisions. |
+| `GET /watchlists/{watchlist_id}/revisions/{revision_id}` | Read an immutable configuration. |
+| `PUT /watchlists/{watchlist_id}` | Save a full configuration snapshot with `expected_revision`. |
+| `POST /watchlists/{watchlist_id}/analytics` | Compare selected entities across a timezone-qualified range, optionally pinned to `revision_id`. |
+
+A watchlist body contains `name` and an `entities` array. Each entity has a stable `key`,
+display `name`, `kind` (`brand` or `product`), `role` (`focal` or `competitor`),
+optional `parent_key` and a `rules` array. A rule sets `phrase`, `method` (`keyword` or
+`alias`), and optional `required` and `excluded` arrays. Submit up to 20 entities with up to
+16 rules each. An empty revision pauses matching after its cutover.
+
+An analytics body contains `start`, `end` and a nonempty list of entity keys in
+`entities`. Ranges are half-open `[start, end)`, up to 90 days. Redis caches derived
+analytics for ten seconds, keyed by revision, durable data version, retention cutoffs and
+normalized request dates. Cache failures fall back to PostgreSQL. Supporting post bodies
+are read directly from PostgreSQL. The dashboard uses the shared snapshot SSE stream to
+refresh its active comparison.
+
+| Metric | Definition |
+| --- | --- |
+| Mentions | Sum of per-entity matched posts. Multiple rules for one entity count once. A co-mention counts for each entity. |
+| Unique authors | Distinct source and author pairs across available matched posts. The report deduplicates across all selected entities and time buckets. Exact within observed coverage. |
+| Growth | Current period compared with the preceding equal-duration period under the same revision. Percentage requires a positive previous count. Growth is unavailable for incomplete comparison periods. |
+| Share of voice | Entity mentions divided by summed mentions of the selected entities. Zero total has no percentage. Percentages describe observed data and inherit its coverage limits. |
+| Trends | UTC hourly buckets for ranges up to three days and daily buckets for longer ranges. |
+| Hashtags | Per-post tag prevalence in up to 500 recent matched posts, deduplicated across the selected entities. |
+| Emerging phrases | Locally counted two-word phrases with at least two current sample posts and an increased share versus the previous sample. No model or external service is called. |
+| Supporting conversations | Up to 20 recent distinct matched posts with source links and matching entity labels. |
+
+The optional monitoring profile adds an **Intelligence** Grafana dashboard with worker
+record outcomes, batch p95, fetch-position lag, failures and Redis lookups. The existing
+Kafka exporter can also expose committed-offset lag for the Intelligence group. Labels
+contain no entities, queries, identifiers or post content.
+
+### Verification and measured overhead
+
+The isolated Compose smoke suite can verify Intelligence with either analytics engine:
+
+```powershell
+.venv\Scripts\python.exe -B tests/compose_smoke.py --monitoring --intelligence
+.venv\Scripts\python.exe -B tests/compose_smoke.py --spark --monitoring --intelligence
+```
+
+To exercise the PostgreSQL integration tests, set `INTELLIGENCE_TEST_DATABASE_URL` to
+an isolated local development database and run
+`.venv\Scripts\python.exe -B -m unittest discover -s tests -v`. Tests create and clean up
+their own schema. All fixtures are synthetic.
+
+The benchmark runs actual Python or Spark writer and Intelligence worker entry points
+against isolated Kafka topics and PostgreSQL schemas. Point `DATABASE_URL` and
+`KAFKA_BOOTSTRAP_SERVERS` at a dedicated local test stack. Pass the equivalent container
+addresses via `--container-db` and `--container-kafka` and the local Docker network via
+`--network`. Run `.venv\Scripts\python.exe -B -m intelligence.benchmark --help` for
+parameters. Results and Spark checkpoints are written under `data/intelligence-benchmark/`.
+
+The historical 13 December 2026 benchmark (`data/intelligence-benchmark/20261213-163747/results.json`)
+on Windows 11 / Docker Desktop with 8 Docker CPUs and 7.68 GiB Docker memory
+offered 1,500 synthetic posts per case at 100 events/s for 15 seconds across two Kafka partitions,
+after one warmup post. One quarter contained two monitored entities. Spark used local mode
+and a two-second trigger. Results are one run per case and include warmup effects from the
+short measurement window. Latency was measured from producer acknowledgment to observed
+database visibility using polling. Lag is the peak sampled offset distance to Python's
+Kafka commit, Spark's completed checkpoint batch, or the Intelligence Kafka commit.
+
+| Engine | Intelligence | Analytics posts/s | Analytics p50 / p95 | Analytics peak lag | Analytics mean CPU / peak memory | Intelligence p50 / p95 | Intelligence peak lag | Intelligence mean CPU / peak memory | Added Intelligence relations |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Python | Off | 99.8 | 94 / 141 ms | 10 | 23.84% / 31.1 MiB | — | — | — | 0 |
+| Python | On | 100.2 | 109 / 172 ms | 10 | 25.28% / 27.6 MiB | 94 / 125 ms | 10 | 10.79% / 34.1 MiB | 520 KiB |
+| Spark | Off | 88.1 | 2,813 / 4,750 ms | 510 | 200.41% / 960.4 MiB | — | — | — | 0 |
+| Spark | On | 82.8 | 2,837 / 3,829 ms | 360 | 266.49% / 848.6 MiB | 93 / 125 ms | 10 | 4.80% / 34.0 MiB | 584 KiB |
+
+CPU and memory are Docker samples for the application containers, excluding Kafka,
+PostgreSQL, Redis and Docker Desktop. Storage covers PostgreSQL Intelligence table and index
+growth relative to the seeded schema, excluding WAL. These measurements characterize this
+workload and do not estimate saturation throughput, long-term storage or Oracle capacity.
+
+The single short trial per configuration includes scheduling and warmup effects.
+The submission interval excludes any subsequent drain time. Analytics throughput
+measures visibility in PostgreSQL's processed-event ledger. Intelligence latency
+measures visibility of matching evidence only. The harness recorded neither p99
+latency nor independent durable Intelligence events/s. The offered rate is an input.
+The benchmark checked durable event identities, matching evidence and match counts
+(1,501 ledger rows including warmup, 752 matches when enabled and zero when disabled).
+It did not compare every aggregate across processors. Application container samples
+cannot establish full-system CPU or memory overhead.
+
+Milestone 14 will address saturation, repeated trials, real-data evaluation, large
+watchlists and long-duration capacity testing.

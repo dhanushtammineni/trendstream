@@ -103,7 +103,8 @@ class MetricsTests(unittest.IsolatedAsyncioTestCase):
     def test_provisioned_dashboard_json(self):
         directory = Path(__file__).resolve().parents[1] / "monitoring/grafana/dashboards"
         dashboards = [json.loads(path.read_text(encoding="utf-8")) for path in directory.glob("*.json")]
-        self.assertEqual({item["uid"] for item in dashboards}, {"pipeline", "streaming", "api-database", "ai"})
+        self.assertEqual({item["uid"] for item in dashboards},
+                         {"pipeline", "streaming", "api-database", "ai", "trendstream-intelligence"})
         for dashboard in dashboards:
             panels = dashboard["panels"]
             self.assertEqual(len({panel["id"] for panel in panels}), len(panels))

@@ -20,6 +20,7 @@ from rag.provider import OpenAIProvider, ProviderSettings
 from telemetry import serve
 
 from .analytics import AnalyticsWindow, Categories, Count, Snapshot, Spikes, Volume
+from .intelligence_api import router as intelligence_router
 from .live import DATABASE_ERRORS, AnalyticsService
 from .metrics import RequestMetrics
 from .rag_api import RAGService, router as rag_router
@@ -72,6 +73,7 @@ app = FastAPI(title="TrendStream Analytics", lifespan=lifespan)
 app.add_middleware(RequestMetrics)
 app.include_router(semantic_router)
 app.include_router(rag_router)
+app.include_router(intelligence_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -122,6 +124,11 @@ CurrentSnapshot = Annotated[Snapshot, Depends(load_snapshot)]
 @app.get("/", include_in_schema=False)
 async def index():
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/intelligence", include_in_schema=False)
+async def intelligence():
+    return FileResponse(STATIC / "intelligence.html")
 
 
 @app.get("/health/live")

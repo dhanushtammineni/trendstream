@@ -114,7 +114,7 @@ services:
 
   migrate:
     <<: *app
-    command: ["python", "-m", "semantic.migrate"]
+    command: ["python", "-m", "intelligence.migrate"]
     environment: *database-client
     depends_on:
       postgres:
@@ -171,6 +171,23 @@ services:
         condition: service_completed_successfully
     stop_signal: SIGINT
 
+  intelligence:
+    <<: *app
+    profiles: ["intelligence"]
+    command: ["python", "-m", "intelligence.worker"]
+    environment:
+      <<: [*database-client, *kafka-client, *metrics]
+      KAFKA_INTELLIGENCE_GROUP: ${KAFKA_INTELLIGENCE_GROUP:-trendstream-intelligence}
+      INTELLIGENCE_FACT_DAYS: ${INTELLIGENCE_FACT_DAYS:-30}
+      INTELLIGENCE_AGGREGATE_DAYS: ${INTELLIGENCE_AGGREGATE_DAYS:-90}
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      migrate:
+        condition: service_completed_successfully
+    restart: on-failure
+    stop_signal: SIGINT
+
   dashboard:
     <<: *ml
     ports:
@@ -178,6 +195,8 @@ services:
     environment:
       <<: [*database-client, *model-settings, *metrics]
       REDIS_URL: redis://redis:6379/0
+      INTELLIGENCE_LOCAL_MANAGEMENT: ${INTELLIGENCE_LOCAL_MANAGEMENT:-0}
+      INTELLIGENCE_DOCKER_BRIDGE: "1"
       ANALYTICS_WINDOWS_MINUTES: ${ANALYTICS_WINDOWS_MINUTES:-15,60,360,1440}
       ANALYTICS_CACHE_TTL_SECONDS: ${ANALYTICS_CACHE_TTL_SECONDS:-10}
       ANALYTICS_SNAPSHOT_INTERVAL_SECONDS: ${ANALYTICS_SNAPSHOT_INTERVAL_SECONDS:-10}

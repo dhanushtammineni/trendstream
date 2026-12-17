@@ -39,9 +39,10 @@ jobs:
           python -m pip check
       - name: Static checks
         run: |
-          python -m compileall -q telemetry.py archive dashboard evaluation ingestor processor rag semantic spark_streaming tests
+          python -m compileall -q telemetry.py archive dashboard evaluation ingestor intelligence processor rag semantic spark_streaming tests
           node --check dashboard/static/dashboard.js
           node --check dashboard/static/semantic.js
+          node --check dashboard/static/intelligence.js
           docker compose --env-file docker/ci.env --profile '*' config --quiet
           docker run --rm -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12
       - name: Validate monitoring configuration
@@ -58,7 +59,7 @@ jobs:
           RUN_SEMANTIC_INTEGRATION: "0"
         run: |
           python -B -m unittest discover -s tests -v
-          node --test tests/test_rag_dashboard.cjs
+          node --test tests/test_rag_dashboard.cjs tests/test_intelligence_dashboard.cjs
 
   integration:
     runs-on: ubuntu-24.04
@@ -84,9 +85,9 @@ jobs:
           SMOKE_ARGS: ${{ matrix.args }}
         run: |
           if [[ "$SMOKE_ARGS" == "--spark" ]]; then
-            python -B tests/compose_smoke.py --spark
+            python -B tests/compose_smoke.py --spark --intelligence
           else
-            python -B tests/compose_smoke.py
+            python -B tests/compose_smoke.py --intelligence
           fi
 
   publish:

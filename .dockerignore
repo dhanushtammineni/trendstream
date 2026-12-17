@@ -17,6 +17,8 @@
 !semantic/*.py
 !rag/
 !rag/*.py
+!intelligence/
+!intelligence/*.py
 !sql/
 !sql/**/*.sql
 !analytics/
