@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="/static/dashboard.css">
   <link rel="stylesheet" href="/static/intelligence.css">
   <script src="/static/intelligence.js" defer></script>
+  <script src="/static/history.js" defer></script>
 </head>
 <body>
 <header class="topbar"><div class="shell topline">
@@ -14,12 +15,13 @@
   <a class="intelligence-nav" href="/">Live analytics</a>
 </div></header>
 <main class="shell intelligence">
-  <div class="heading"><div><h1>Competitive intelligence</h1><p>Compare how tracked brands and products are discussed on Bluesky.</p></div></div>
+  <div class="heading"><div><h1>Competitive intelligence</h1><p>Compare how tracked brands and products are discussed across observed sources. Voice share is the share of observed mentions. It cannot establish market share.</p></div></div>
   <section class="card filters" aria-label="Comparison filters">
     <label>Project<select id="project"></select></label>
     <label>Watchlist<select id="watchlist"></select></label>
     <label>Revision<select id="revision"></select></label>
     <form id="report-form">
+      <label>Source<select id="source"><option value="all">All</option><option value="bluesky">Bluesky</option><option value="hackernews">Hacker News</option><option value="github">GitHub</option></select></label>
       <label>From (local time)<input id="start" type="datetime-local" required></label>
       <label>To (local time)<input id="end" type="datetime-local" required></label>
       <button type="submit">Compare</button>
@@ -54,6 +56,19 @@
     <article class="card"><h2>Associated hashtags</h2><ul id="brand-tags"></ul></article>
     <article class="card"><h2>Emerging phrases</h2><ul id="phrases"></ul></article>
     <article class="card full"><h2>Supporting conversations</h2><ol id="evidence"></ol></article>
+  </section>
+  <section class="card intelligence" id="history-panel">
+    <h2>Source activity and history</h2>
+    <p id="activity-status" role="status">Loading recent observations?</p>
+    <form id="history-form">
+      <label>Source<select name="source"><option value="all">All</option><option value="bluesky">Bluesky</option><option value="hackernews">Hacker News</option><option value="github">GitHub</option></select></label>
+      <label>From (UTC)<input type="date" name="start" required></label>
+      <label>Until (exclusive)<input type="date" name="end" required></label>
+      <label>Resolution<select name="grain"><option value="hour">Hourly</option><option value="day" selected>Daily</option><option value="month">Monthly</option></select></label>
+      <button>View history</button>
+    </form>
+    <p role="status" id="history-status">Only finalized statistics are available here. Expired posts cannot be retrieved.</p>
+    <div class="table-scroll" id="history-output"></div>
   </section>
 </main>
 </body>

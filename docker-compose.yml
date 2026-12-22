@@ -23,6 +23,7 @@ x-kafka-client: &kafka-client
   KAFKA_DLQ_TOPIC: ${KAFKA_DLQ_TOPIC:-bluesky.posts.dlq}
 
 x-database-client: &database-client
+  RAW_HOURS: ${RAW_HOURS:-24}
   DATABASE_URL: ${CONTAINER_DATABASE_URL:-postgresql://trendstream:${POSTGRES_PASSWORD:-change-me}@postgres:5432/trendstream}
 
 x-metrics: &metrics
@@ -103,13 +104,24 @@ services:
     depends_on:
       kafka:
         condition: service_healthy
-    environment: *kafka-client
+    environment:
+      <<: *kafka-client
+      KAFKA_RETENTION_MODE: ${KAFKA_RETENTION_MODE:-preview}
+      RAW_RETENTION_MS: ${RAW_RETENTION_MS:-86400000}
+      DLQ_RETENTION_MS: ${DLQ_RETENTION_MS:-86400000}
     entrypoint: ["/bin/bash", "-ec"]
     command:
       - |
         for topic in "$$KAFKA_RAW_TOPIC" "$$KAFKA_DLQ_TOPIC"; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server "$$KAFKA_BOOTSTRAP_SERVERS" \
             --create --if-not-exists --topic "$$topic"
+          if [[ "$$KAFKA_RETENTION_MODE" = apply ]]; then
+            ttl="$$RAW_RETENTION_MS"
+            if [[ "$$topic" = "$$KAFKA_DLQ_TOPIC" ]]; then ttl="$$DLQ_RETENTION_MS"; fi
+            [[ "$$ttl" =~ ^[1-9][0-9]+$ ]]
+            /opt/kafka/bin/kafka-configs.sh --bootstrap-server "$$KAFKA_BOOTSTRAP_SERVERS" \
+              --alter --entity-type topics --entity-name "$$topic" --add-config "retention.ms=$$ttl,segment.ms=3600000"
+          fi
         done
 
   migrate:
@@ -119,6 +131,69 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+
+  hackernews:
+    <<: *app
+    profiles: ["hackernews", "multi"]
+    command: ["python", "-m", "ingestor.poll", "hackernews"]
+    environment:
+      <<: [*kafka-client, *metrics]
+      HACKERNEWS_INTERVAL: ${HACKERNEWS_INTERVAL:-60}
+      HACKERNEWS_LIMIT: ${HACKERNEWS_LIMIT:-50}
+      HN_CONCURRENCY: ${HN_CONCURRENCY:-4}
+    volumes:
+      - ${CHECKPOINT_DIR:-./checkpoints}:/app/checkpoints
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    cpus: 0.5
+    mem_limit: 192m
+    restart: "on-failure:3"
+
+  github:
+    <<: *app
+    profiles: ["github", "multi"]
+    command: ["python", "-m", "ingestor.poll", "github"]
+    environment:
+      <<: [*kafka-client, *metrics]
+      GITHUB_REPOSITORIES: ${GITHUB_REPOSITORIES:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      GITHUB_INTERVAL: ${GITHUB_INTERVAL:-300}
+      GITHUB_LIMIT: ${GITHUB_LIMIT:-50}
+      GITHUB_MAX_PAGES: ${GITHUB_MAX_PAGES:-3}
+    volumes:
+      - ${CHECKPOINT_DIR:-./checkpoints}:/app/checkpoints
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+    cpus: 0.5
+    mem_limit: 192m
+    restart: "on-failure:3"
+
+  retention:
+    <<: *app
+    profiles: ["retention"]
+    command: ["python", "-m", "processor.retention"]
+    environment:
+      <<: [*database-client, *kafka-client, *metrics]
+      RETENTION_MODE: ${RETENTION_MODE:-preview}
+      RETENTION_INTERVAL: ${RETENTION_INTERVAL:-300}
+      RETENTION_BATCH: ${RETENTION_BATCH:-1000}
+      LEDGER_DAYS: ${LEDGER_DAYS:-7}
+      HISTORY_DAYS: ${HISTORY_DAYS:-90}
+      RETENTION_GROUPS: ${RETENTION_GROUPS:-trendstream-processor,trendstream-archive}
+      EXPIRE_PARQUET: ${EXPIRE_PARQUET:-0}
+    volumes:
+      - ${ARCHIVE_PATH:-./data/raw}:/app/data/raw
+      - ./data/history:/app/data/history
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      kafka-init:
+        condition: service_completed_successfully
+    cpus: 0.5
+    mem_limit: 192m
+    restart: "on-failure:3"
 
   ingestor:
     <<: *app
@@ -148,8 +223,8 @@ services:
     depends_on:
       kafka-init:
         condition: service_completed_successfully
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     stop_signal: SIGINT
 
   archive:
@@ -312,8 +387,8 @@ services:
     depends_on:
       kafka-init:
         condition: service_completed_successfully
-      postgres:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     stop_grace_period: 45s
 
   monitoring-init:

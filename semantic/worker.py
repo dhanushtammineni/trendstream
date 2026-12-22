@@ -24,7 +24,7 @@ FAILURES = counter("embedding_failures", "Failed worker embedding calls")
 def decode_post(raw: bytes) -> Post | None:
     event = json.loads(raw)
     commit = event["commit"]
-    if commit["collection"] != "app.bsky.feed.post" or commit["operation"] != "create":
+    if not (commit["collection"] == "app.bsky.feed.post" or commit["collection"].startswith("ts.")) or commit["operation"] != "create":
         return None
     text = preprocess(commit["record"]["text"])
     if not text:
@@ -36,7 +36,9 @@ def decode_post(raw: bytes) -> Post | None:
     if type(time_us) is not int or time_us < 1:
         raise ValueError("Invalid event time")
     occurred_at = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=time_us)
-    return Post(f'{event["did"]}:{commit["collection"]}:{commit["rkey"]}', text, occurred_at)
+    from processor.transformations import identity
+    source, uid, url = identity(event)
+    return Post(uid, text, occurred_at, url if source != "bluesky" else None)
 
 
 async def process_records(consumer, records, pool, embedder, cutoff):
@@ -74,7 +76,7 @@ async def consume(consumer, pool, embedder, days):
         while True:
             records = await consumer.getmany(timeout_ms=1000, max_records=embedder.settings.batch_size)
             count = await process_records(
-                consumer, records, pool, embedder, datetime.now(UTC) - timedelta(days=days),
+                consumer, records, pool, embedder, datetime.now(UTC) - min(timedelta(days=days), timedelta(hours=int(os.getenv("RAW_HOURS", 24)))),
             )
             if count:
                 logger.info("Persisted a batch of %d embeddings", count)

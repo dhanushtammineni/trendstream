@@ -92,6 +92,7 @@ class Period(Input):
 
 
 class AnalyticsQuery(Period):
+    source: Literal["all", "bluesky", "github", "hackernews"] = "all"
     entities: list[Key] = Field(min_length=1, max_length=20)
     revision_id: int | None = Field(default=None, gt=0, le=2**63 - 1)
 

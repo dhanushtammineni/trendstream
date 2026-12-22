@@ -111,6 +111,10 @@ test("comparison distinguishes uncovered buckets, validates links and handles AP
     assert.match(textOf(panel), /No recorded deviations/);
     assert.equal(panel.children[2].children[0].children[1].textContent, "Unavailable");
   }
+  byId("source").value = "github";
+  byId("report-form").handlers.submit({preventDefault() {}});
+  await tick();
+  assert.equal(submitted.source, "github");
   failed = true;
   byId("report-form").handlers.submit({preventDefault() {}});
   await tick();
@@ -124,4 +128,36 @@ test("Intelligence frontend uses clean UTF-8 punctuation", () => {
     assert.doesNotMatch(new TextDecoder("utf-8", {fatal: true}).decode(bytes), /[ÃÂ�]|â[†€]/u);
   }
   assert.match(script, /Loading comparison…/);
+});
+
+test("history sends UTC source and revision, reports gaps and failures", async () => {
+  const nodes = new Map();
+  function get(id) {
+    if (!nodes.has(id)) nodes.set(id, new Element(id));
+    return nodes.get(id);
+  }
+  const form = get("history-form");
+  form.elements = {start:{},end:{}};
+  get("revision").value = "12";
+  let last, fail = false;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,"../dashboard/static/history.js"),"utf8"), {
+    document:{getElementById:get}, URLSearchParams, AbortSignal, setInterval() {},
+    FormData: class { constructor() { return [["source","github"],["grain","day"],
+      ["start","2026-02-01"],["end","2026-02-02"]]; } },
+    fetch:async url => {
+      last = url;
+      return {ok:!fail,json:async()=>({sources:[],rows:[],revision:12})};
+    }
+  });
+  await tick();
+  assert.match(get("activity-status").textContent,/GitHub unavailable/);
+  await form.handlers.submit({preventDefault(){}});
+  const params = new URL(last,"http://localhost").searchParams;
+  assert.equal(params.get("revision"),"12");
+  assert.equal(params.get("source"),"github");
+  assert.equal(params.get("end"),"2026-02-02T00:00:00Z");
+  assert.match(get("history-status").textContent,/No finalized/);
+  fail = true;
+  await form.handlers.submit({preventDefault(){}});
+  assert.match(get("history-status").textContent,/unavailable/);
 });

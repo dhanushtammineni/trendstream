@@ -111,9 +111,10 @@ async def select_window(service: Service, minutes: Annotated[int | None, Query(g
 Window = Annotated[int, Depends(select_window)]
 
 
-async def load_snapshot(service: Service, window: Window) -> Snapshot:
+async def load_snapshot(service: Service, window: Window,
+                        source: Literal["all", "bluesky", "hackernews", "github"] = "all") -> Snapshot:
     try:
-        return await service.snapshot(window)
+        return await service.snapshot(window) if source == 'all' else await service.snapshot(window, source)
     except DATABASE_ERRORS as exc:
         raise HTTPException(503, "Analytics database unavailable") from exc
 

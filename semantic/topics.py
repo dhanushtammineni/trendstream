@@ -129,7 +129,8 @@ async def prune(pool, cutoff):
 
 async def discover(pool, model_key, settings, *, now=None):
     end = now or datetime.now(UTC)
-    start = end - timedelta(hours=settings.window_hours)
+    import os
+    start = end - timedelta(hours=min(settings.window_hours, int(os.getenv("RAW_HOURS", 24))))
     async with pool.acquire() as conn:
         async with conn.transaction():
             # A second discovery worker skips an overlapping run.
@@ -184,7 +185,7 @@ async def main():
     ) as pool:
         while True:
             now = datetime.now(UTC)
-            await prune(pool, now - timedelta(days=days))
+            # Central retention owns expiration and compact topic history.
             await discover(pool, model.key, settings, now=now)
             await asyncio.sleep(interval)
 

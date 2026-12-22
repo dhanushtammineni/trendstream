@@ -209,11 +209,12 @@
   function render(data) {
     lastReport = data;
     const names = Object.fromEntries(config.entities.map(entity => [entity.key, entity.name]));
-    node("mentions").textContent = format(data.total_mentions);
-    node("authors").textContent = format(data.unique_authors);
+    const unknown = !data.total_mentions && data.coverage.source_status === "incomplete";
+    node("mentions").textContent = format(unknown ? null : data.total_mentions);
+    node("authors").textContent = format(unknown ? null : data.unique_authors);
     node("comparison").replaceChildren();
-    data.entities.forEach(entity => rows(node("comparison"), [names[entity.key], format(entity.mentions),
-      format(entity.unique_authors), entity.growth == null && entity.change != null ?
+    data.entities.forEach(entity => rows(node("comparison"), [names[entity.key], format(unknown ? null : entity.mentions),
+      format(unknown ? null : entity.unique_authors), entity.growth == null && entity.change != null ?
         `${entity.change >= 0 ? "+" : ""}${entity.change} mentions` : format(entity.growth, percent),
       format(entity.share_of_voice, percent)]));
     const legend = data.entities.map((entity, index) => {
@@ -232,9 +233,9 @@
     list("phrases", data.emerging_phrases.map(item => `${item.phrase} · ${format(item.posts)} posts`), "No emerging phrases with comparable evidence.");
     const posts = data.posts.map(post => {
       const item = el("li");
-      const link = el("a", "View on Bluesky");
+      const link = el("a", "View on " + ({github:"GitHub", hackernews:"Hacker News"}[post.source] || "Bluesky"));
       const url = new URL(post.source_url);
-      if (url.origin === "https://bsky.app") link.href = url.href;
+      if (["https://bsky.app","https://github.com","https://news.ycombinator.com"].includes(url.origin) && !url.username && !url.password) link.href = url.href;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
       item.append(el("small", `${new Date(post.occurred_at).toLocaleString()} · ${post.entities.map(key => names[key]).join(", ")}`),
@@ -251,6 +252,7 @@
     if (data.previous_coverage?.source_status === "incomplete" || data.previous_coverage?.aggregate_range_available === false)
       warnings.push("Previous period coverage is insufficient for growth comparisons.");
     if (!coverage.aggregate_range_available) warnings.push("Some hours are outside retained totals or include a partial hour without evidence.");
+    if (coverage.evidence_available === false) warnings.push("Evidence expired. Use history for finalized statistics.");
     if (!coverage.exact_authors_available) warnings.push("Part of this period has aggregate-only history.");
     if (data.sampled) warnings.push("Hashtags and phrases use up to 500 recent supporting posts per period.");
     if (data.total_mentions === 0) warnings.push("No matches recorded for the selection.");
@@ -271,7 +273,7 @@
     if (!quiet) status("report-status", "Loading comparison…");
     try {
       const result = await request(`/watchlists/${detail.id}/analytics`, "POST", {
-        revision_id: config.id, entities,
+        revision_id: config.id, entities, source: node("source").value || "all",
         start: new Date(node("start").value).toISOString(), end: new Date(node("end").value).toISOString(),
       });
       if (id === requestId) render(result);

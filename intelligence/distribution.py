@@ -34,8 +34,8 @@ async def enrich(conn, result, keys, facts_from, comparable):
         WITH scored AS ({CLASSIFIED})
         SELECT entity_key,date_trunc($6::text,occurred_at,'UTC') AS bucket,
                occurred_at < $7 AS previous,label,count(*) AS n
-        FROM scored GROUP BY 1,2,3,4
-    """, result["revision_id"], keys, max(result["previous_start"], facts_from), end, PROFILE, step, start)
+        FROM scored WHERE ($8::text='all' OR source=$8) GROUP BY 1,2,3,4
+    """, result["revision_id"], keys, max(result["previous_start"], facts_from), end, PROFILE, step, start, result.get('source','all'))
     totals, buckets = defaultdict(Counter), defaultdict(Counter)
     for key, bucket, previous, label, n in rows:
         totals[key, previous][label] += n
@@ -55,11 +55,12 @@ async def enrich(conn, result, keys, facts_from, comparable):
 
 
 async def feed(conn, revision, query, facts_from):
+    profile = PROFILE if query.source in ("all","bluesky") else PROFILE + "/" + query.source
     rows = await conn.fetch("""
         SELECT entity_key,kind,hour_start,hour_start+interval '1 hour' AS hour_end,
                baseline,observed,severity,detected_at,evidence
         FROM bi_anomalies WHERE revision_id=$1 AND profile=$2 AND entity_key=ANY($3::text[])
         AND hour_start >= $4 AND hour_start+interval '1 hour' <= $5
         ORDER BY hour_start DESC,severity DESC,entity_key,kind LIMIT 50
-    """, revision, PROFILE, query.entities, max(query.start, facts_from), query.end)
+    """, revision, profile, query.entities, max(query.start, facts_from), query.end)
     return [dict(row) for row in rows]

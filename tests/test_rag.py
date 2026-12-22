@@ -165,9 +165,20 @@ class DashboardRAGTests(unittest.IsolatedAsyncioTestCase):
         self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
         self.addAsyncCleanup(self.client.aclose)
 
+    async def test_expired_search_abstains_before_embedding(self):
+        with patch("dashboard.semantic_api.search_embeddings", new_callable=AsyncMock) as lookup:
+            response = await self.client.post("/api/search", json={
+                "query":"trains", "source":"github", "start":(NOW-timedelta(days=4)).isoformat(),
+                "end":(NOW-timedelta(days=3)).isoformat()})
+            self.assertEqual(response.json()["evidence_status"], "expired")
+            self.assertEqual(response.json()["matches"], [])
+            lookup.assert_not_awaited()
+
     async def test_api_reuses_search_and_validates_request(self):
         start, end = NOW - timedelta(days=1), NOW
-        with patch("dashboard.semantic_api.search_embeddings", new_callable=AsyncMock) as lookup:
+        with patch("dashboard.semantic_api.search_embeddings", new_callable=AsyncMock) as lookup, \
+                patch("dashboard.semantic_api.datetime") as clock:
+            clock.now.return_value = NOW
             lookup.return_value = [post()]
             response = await self.client.post("/api/ask", json={
                 "question": "When does the train leave?", "start": start.isoformat(), "end": end.isoformat(), "top_k": 5,

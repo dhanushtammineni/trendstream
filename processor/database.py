@@ -39,12 +39,12 @@ async def process_batch_on_connection(conn, events, *, event_times=None):
 
             inserted = await conn.fetchval(
                 """
-                INSERT INTO processed_events (event_id)
-                VALUES ($1)
+                INSERT INTO processed_events (event_id,event_minute)
+                VALUES ($1,$2)
                 ON CONFLICT DO NOTHING
                 RETURNING event_id
                 """,
-                event["event_id"],
+                event["event_id"], event["window_start"],
             )
 
             if inserted is None:
@@ -110,6 +110,14 @@ async def process_batch_on_connection(conn, events, *, event_times=None):
                 event["did"],
             )
 
+            source = event["event_id"].split(":", 1)[0]
+            if source in ("github", "hackernews"):
+                await conn.executemany("""
+                    INSERT INTO ts_source_categories VALUES($1,$2,$3,$4,1)
+                    ON CONFLICT (window_start,source,category,value)
+                    DO UPDATE SET n=ts_source_categories.n+1
+                """, [(window, source, category, value) for category in ("hashtags", "languages")
+                      for value in event[category]])
             processed += 1
             if event_times is not None:
                 accepted_times.append(event_times[index])

@@ -59,3 +59,24 @@ groups:
           severity: warning
         annotations:
           summary: Analytics event-to-commit p95 exceeds 30 seconds
+
+      - alert: TrendStreamRetentionBlocked
+        expr: increase(trendstream_retention_failures_total[15m]) > 0 or trendstream_retention{measure="pending"} > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Check consumer offsets and pending sentiment before expiring data
+      - alert: TrendStreamExpiredReplay
+        expr: delta(trendstream_retention{measure="rejected"}[15m]) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Analytics rejected events from a finalized period
+      - alert: TrendStreamSourceStale
+        expr: time() - trendstream_connector_progress{measure="checkpoint"} > 1800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Source checkpoint has stopped advancing

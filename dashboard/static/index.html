@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="/static/dashboard.css">
   <script src="/static/dashboard.js" defer></script>
   <script src="/static/semantic.js" defer></script>
+  <script src="/static/history.js" defer></script>
+  <link rel="stylesheet" href="/static/intelligence.css">
 </head>
 <body>
   <header class="topbar">
@@ -18,8 +20,10 @@
   </header>
   <main class="shell">
     <div class="heading">
-      <div><h1>Live analytics</h1><p>Bluesky post activity</p></div>
+      <div><h1>Live analytics</h1><p>Observed activity ? Missing observations may indicate an outage</p></div>
       <div class="controls">
+        <label for="live-source">Source</label>
+        <select id="live-source"><option value="all">All</option><option value="bluesky">Bluesky</option><option value="hackernews">Hacker News</option><option value="github">GitHub</option></select>
         <label for="range">Time range</label>
         <select id="range" disabled><option>Loading…</option></select>
       </div>
@@ -74,7 +78,6 @@
               <select id="semantic-range">
                 <option value="24">Last 24 hours</option>
                 <option value="6">Last 6 hours</option>
-                <option value="168">Last 7 days</option>
                 <option value="">All retained posts</option>
               </select>
             </div>
@@ -93,6 +96,19 @@
         <div id="topic-results" class="semantic-results"></div>
       </article>
     </section>
-  </main>
+    <section class="card intelligence" id="history-panel">
+    <h2>Source activity and history</h2>
+    <p id="activity-status" role="status">Loading recent observations?</p>
+    <form id="history-form">
+      <label>Source<select name="source"><option value="all">All</option><option value="bluesky">Bluesky</option><option value="hackernews">Hacker News</option><option value="github">GitHub</option></select></label>
+      <label>From (UTC)<input type="date" name="start" required></label>
+      <label>Until (exclusive)<input type="date" name="end" required></label>
+      <label>Resolution<select name="grain"><option value="hour">Hourly</option><option value="day" selected>Daily</option><option value="month">Monthly</option></select></label>
+      <button>View history</button>
+    </form>
+    <p role="status" id="history-status">Only finalized statistics are available here. Expired posts cannot be retrieved.</p>
+    <div class="table-scroll" id="history-output"></div>
+  </section>
+</main>
 </body>
 </html>

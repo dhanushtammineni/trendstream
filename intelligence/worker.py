@@ -12,7 +12,7 @@ from dotenv import load_dotenv
 from telemetry import counter, gauge, histogram, serve
 
 from .matching import decode_event
-from .store import LOCK, BatchWriter, prune
+from .store import LOCK, BatchWriter
 
 logger = logging.getLogger(__name__)
 RECORDS = counter("intelligence_records", "Intelligence records and match contributions by outcome", "outcome")
@@ -40,6 +40,8 @@ async def process_records(consumer, conn, writer, records):
         async with conn.transaction():
             await conn.execute(LOCK)
             posts, progress = [], []
+            expired = 0
+            floor = await conn.fetchval('SELECT facts_from FROM bi_state')
             now = await conn.fetchval("SELECT clock_timestamp()")
             for partition, next_offset in offsets.items():
                 saved = await conn.fetchval("""
@@ -56,7 +58,9 @@ async def process_records(consumer, conn, writer, records):
                     except (ValueError, TypeError, KeyError, AttributeError, OverflowError):
                         invalid += 1
                         continue
-                    if post and post.occurred_at <= now:
+                    if post and post.occurred_at < floor:
+                        expired += 1
+                    elif post and post.occurred_at <= now:
                         posts.append(post)
                         times.append(post.occurred_at)
                     elif post:
@@ -71,7 +75,7 @@ async def process_records(consumer, conn, writer, records):
     finally:
         BATCH.observe(monotonic() - start)
     for outcome, count in (("matched", accepted), ("duplicate", duplicates), ("consumed", consumed),
-                           ("invalid", invalid), ("replayed_offset", replayed)):
+                           ("invalid", invalid), ("expired", expired), ("replayed_offset", replayed)):
         RECORDS.labels(outcome).inc(count)
     try:
         await consumer.commit(offsets)
@@ -90,7 +94,6 @@ async def process_records(consumer, conn, writer, records):
 
 async def main():
     load_dotenv()
-    retention = retention_settings()
     await asyncio.to_thread(serve)
     options = {"search_path": os.getenv("INTELLIGENCE_SCHEMA", "public"), "timezone": "UTC"}
     conn = await asyncpg.connect(os.environ["DATABASE_URL"], timeout=5, command_timeout=30,
@@ -101,16 +104,11 @@ async def main():
         enable_auto_commit=False, auto_offset_reset="earliest",
     )
     try:
-        more = await prune(conn, *retention)
-        next_prune = monotonic() + (0 if more else 60)
         await consumer.start()
         writer = BatchWriter()
         while True:
             records = await consumer.getmany(timeout_ms=1000, max_records=250)
             await process_records(consumer, conn, writer, records)
-            if monotonic() >= next_prune:
-                more = await prune(conn, *retention)
-                next_prune = monotonic() + (0 if more else 60)
     finally:
         try:
             await consumer.stop()

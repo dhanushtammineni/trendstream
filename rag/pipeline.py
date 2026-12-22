@@ -119,7 +119,7 @@ def select_context(posts, settings, *, ranked=True):
         if not text or identity in identities or dedup in texts:
             continue
         source = Source(source_id=f"S{len(sources) + 1}", post_text=text,
-                        occurred_at=post["occurred_at"], similarity=score, url=post_url(identity))
+                        occurred_at=post["occurred_at"], similarity=score, url=post_url(identity) or post.get("source_url"))
         entry = source.evidence()
         # UTF-8 bytes of serialized evidence are a conservative proxy for byte-level tokenizers.
         if len(encode_evidence([*evidence, entry]).encode("utf-8")) > settings.budget:

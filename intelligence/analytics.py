@@ -34,7 +34,7 @@ SELECT p.source,p.event_id,p.occurred_at,p.source_url,p.body,p.hashtags,
        array_agg(DISTINCT m.entity_key ORDER BY m.entity_key) AS entities
 FROM bi_matches m JOIN bi_posts p USING(source,event_id)
 WHERE m.revision_id=$1 AND m.entity_key=ANY($2::text[])
-  AND m.occurred_at >= $3 AND m.occurred_at < $4
+  AND m.occurred_at >= $3 AND m.occurred_at < $4 AND ($6::text='all' OR m.source=$6)
 GROUP BY p.source,p.event_id ORDER BY p.occurred_at DESC,p.source,p.event_id LIMIT 501
 """
 
@@ -43,11 +43,18 @@ def floor_hour(value):
     return value.replace(minute=0, second=0, microsecond=0)
 
 
-async def period_counts(conn, revision, keys, start, end, facts_from, hours_from):
+async def period_counts(conn, revision, keys, start, end, facts_from, hours_from, source='all'):
     first = floor_hour(start)
     full_start = max(first if first == start else first + HOUR, hours_from)
     full_end = floor_hour(end)
-    rows = await conn.fetch(COUNTS, revision, keys, full_start, full_end, start, end, facts_from)
+    if source == "all":
+        rows = await conn.fetch(COUNTS, revision, keys, full_start, full_end, start, end, facts_from)
+    else:
+        rows = await conn.fetch("""
+            SELECT date_trunc('hour',occurred_at,'UTC') hour_start,entity_key,count(*) mentions
+            FROM bi_matches WHERE revision_id=$1 AND entity_key=ANY($2::text[])
+            AND occurred_at >= $3 AND occurred_at < $4 AND source=$5 GROUP BY 1,2
+        """, revision, keys, max(start, facts_from), end, source)
     total = Counter()
     buckets = {}
     step = HOUR if end - start <= timedelta(days=3) else timedelta(days=1)
@@ -96,13 +103,13 @@ def coverage(archive_ranges, start, end, facts_from, hours_from, live):
 
 
 def evidence_rows(rows):
-    fields = ("source_url", "body", "occurred_at", "entities", "sentiment", "inference_status")
+    fields = ("source", "source_url", "body", "occurred_at", "entities", "sentiment", "inference_status")
     return [{key: row[key] for key in fields} for row in rows[:20]]
 
 
 async def evidence(conn, revision, query, facts_from):
     sql = POST_SAMPLE.replace("LIMIT 501", "LIMIT 20")
-    rows = await conn.fetch(sql, revision, query.entities, max(query.start, facts_from), query.end, PROFILE)
+    rows = await conn.fetch(sql, revision, query.entities, max(query.start, facts_from), query.end, PROFILE, query.source)
     return evidence_rows(rows)
 
 
@@ -145,19 +152,31 @@ async def sources(conn, revision, prior, end):
     return live, archive_ranges
 
 
-async def snapshot(conn, revision, query):
+async def snapshot(conn, revision, query, *, cutoff=None):
     rid = revision["id"]
     start, end, keys = query.start, query.end, query.entities
     prior = start - (end - start)
     facts_from, hours_from = await conn.fetchrow("SELECT facts_from,hours_from FROM bi_state")
+    if cutoff:
+        facts_from = max(facts_from, cutoff)
     live, archive_ranges = await sources(conn, revision, prior, end)
+    mixed = await conn.fetchval("""
+        SELECT EXISTS(SELECT FROM bi_matches WHERE revision_id=$1 AND source<>'bluesky'
+                      AND occurred_at >= $2 AND occurred_at < $3)
+    """, rid, max(prior, facts_from), end)
+    if mixed or query.source != "all":
+        # Mixed group offsets cannot establish per-platform completeness.
+        if query.source != "all":
+            hours_from = facts_from
+        archive_ranges = []
+        live["observed_from"] = None
     current = coverage(archive_ranges, start, end, facts_from, hours_from, live)
     previous = coverage(archive_ranges, prior, start, facts_from, hours_from, live)
-    counts, trend = await period_counts(conn, rid, keys, start, end, facts_from, hours_from)
+    counts, trend = await period_counts(conn, rid, keys, start, end, facts_from, hours_from, query.source)
     for point in trend:
         point["coverage"] = coverage(archive_ranges, max(point["start"], start), point["end"],
                                      facts_from, hours_from, live)
-    prior_counts, _ = await period_counts(conn, rid, keys, prior, start, facts_from, hours_from)
+    prior_counts, _ = await period_counts(conn, rid, keys, prior, start, facts_from, hours_from, query.source)
     authors = {}
     unique = None
     if current["exact_authors_available"]:
@@ -165,18 +184,18 @@ async def snapshot(conn, revision, query):
             SELECT m.entity_key,count(DISTINCT (p.source,p.author)) AS authors
             FROM bi_matches m JOIN bi_posts p USING(source,event_id)
             WHERE m.revision_id=$1 AND m.entity_key=ANY($2::text[])
-            AND m.occurred_at >= $3 AND m.occurred_at < $4 GROUP BY GROUPING SETS ((m.entity_key),())
-        """, rid, keys, start, end)
+            AND m.occurred_at >= $3 AND m.occurred_at < $4 AND ($5::text='all' OR m.source=$5) GROUP BY GROUPING SETS ((m.entity_key),())
+        """, rid, keys, start, end, query.source)
         authors = {row["entity_key"]: row["authors"] for row in rows}
         unique = authors.get(None, 0)
-    sample = await conn.fetch(POST_SAMPLE, rid, keys, max(start, facts_from), end, PROFILE)
-    previous_sample = await conn.fetch(POST_SAMPLE, rid, keys, max(prior, facts_from), start, PROFILE)
+    sample = await conn.fetch(POST_SAMPLE, rid, keys, max(start, facts_from), end, PROFILE, query.source)
+    previous_sample = await conn.fetch(POST_SAMPLE, rid, keys, max(prior, facts_from), start, PROFILE, query.source)
     tags = Counter(tag for row in sample[:500] for tag in set(row["hashtags"]))
     denominator = sum(counts.values())
     comparable = all(item["aggregate_range_available"] and item["source_status"] != "incomplete"
                      for item in (current, previous))
     result = {
-        "revision_id": rid, "total_mentions": denominator, "unique_authors": unique,
+        "source": query.source, "revision_id": rid, "total_mentions": denominator, "unique_authors": unique,
         "start": start, "end": end, "previous_start": prior,
         "coverage": current, "previous_coverage": previous, "live_progress": live,
         "entities": [

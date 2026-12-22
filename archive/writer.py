@@ -1,5 +1,6 @@
 
 import os
+import json
 import uuid
 
 from collections import defaultdict
@@ -9,7 +10,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 
-from processor.transformations import transform_event
+from processor.transformations import normalized_event
 from telemetry import counter, histogram, measure
 
 RECORDS = counter("archive_records", "Records in published Parquet files, including replays")
@@ -21,6 +22,12 @@ WRITE_FAILURES = counter("archive_write_failures", "Failed Parquet batches")
 SCHEMA = pa.schema([
     ("event_id", pa.string()),
     ("did", pa.string()),
+    ("schema_version", pa.int8()),
+    ("source", pa.string()),
+    ("source_url", pa.string()),
+    ("event_type", pa.string()),
+    ("ingested_us", pa.int64()),
+    ("metadata", pa.string()),
     ("event_time", pa.timestamp("us", tz="UTC")),
     ("text", pa.string()),
     ("hashtags", pa.list_(pa.string())),
@@ -31,22 +38,15 @@ SCHEMA = pa.schema([
 
 
 def normalize_message(message):
-    event = message.value
-    transformed = transform_event(event)
-
-    return {
-        "event_id": transformed["event_id"],
-        "did": event["did"],
-        "event_time": datetime.fromtimestamp(
-            event["time_us"] / 1_000_000,
-            tz=timezone.utc,
-        ),
-        "text": event["commit"]["record"]["text"],
-        "hashtags": transformed["hashtags"],
-        "languages": transformed["languages"],
-        "kafka_partition": message.partition,
-        "kafka_offset": message.offset,
-    }
+    row = normalized_event(message.value, getattr(message, "timestamp", None))
+    # The search text already contains the title.
+    row.pop("title")
+    row.pop("native_id")
+    row["metadata"] = json.dumps(row["metadata"]) if row["metadata"] else None
+    row["event_time"] = datetime.fromtimestamp(row.pop("time_us") / 1_000_000, tz=timezone.utc)
+    row["kafka_partition"] = message.partition
+    row["kafka_offset"] = message.offset
+    return row
 
 
 def write_batch(messages, archive_path):

@@ -22,7 +22,6 @@
         card.className = "card metric";
         const stat = el("p", value);
         stat.className = "value";
-        stat.style.fontSize = "1.65rem";
         card.append(el("h3", title), stat);
         metrics.append(card);
       }
@@ -95,7 +94,7 @@
       panel.append(feed);
       const id = requestId;
       request("/watchlists/" + detail.id + "/anomalies", "POST", {
-        revision_id: data.revision_id, start: data.start, end: data.end, entities: data.entities.map(e => e.key),
+        source: data.source || 'all', revision_id: data.revision_id, start: data.start, end: data.end, entities: data.entities.map(e => e.key),
       }).then(items => {
         if (id !== requestId) return;
         feed.replaceChildren();

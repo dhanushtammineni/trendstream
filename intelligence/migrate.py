@@ -19,6 +19,9 @@ async def main():
         ):
             await conn.execute((ROOT / name).read_text(encoding="utf-8"))
             print(f"Applied {name}")
+        async with conn.transaction():
+            for name in ("sql/init.sql", "sql/migrations/004_history.sql"):
+                await conn.execute((ROOT / name).read_text(encoding="utf-8"))
     finally:
         await conn.close()
 

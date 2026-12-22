@@ -19,8 +19,8 @@ WITH candidates AS MATERIALIZED (
     SELECT DISTINCT ON (event_id) * FROM spark_contributions
     ORDER BY event_id, partition_id, offset_id
 ), new_ids AS (
-    INSERT INTO processed_events (event_id)
-    SELECT event_id FROM candidates
+    INSERT INTO processed_events (event_id,event_minute)
+    SELECT event_id,window_start FROM candidates
     ON CONFLICT DO NOTHING RETURNING event_id
 ), accepted AS MATERIALIZED (
     SELECT candidates.* FROM candidates JOIN new_ids USING (event_id)
@@ -40,6 +40,15 @@ WITH candidates AS MATERIALIZED (
     GROUP BY window_start, lang
     ON CONFLICT (window_start, language)
     DO UPDATE SET post_count = language_counts.post_count + EXCLUDED.post_count
+), categories AS (
+    INSERT INTO ts_source_categories
+    SELECT window_start,split_part(event_id,':',1),category,value,count(*)
+    FROM accepted CROSS JOIN LATERAL (
+        SELECT 'hashtags' AS category,unnest(hashtags) AS value
+        UNION ALL SELECT 'languages',unnest(languages)
+    ) x WHERE event_id LIKE 'github:%' OR event_id LIKE 'hackernews:%'
+    GROUP BY 1,2,3,4 ON CONFLICT (window_start,source,category,value)
+    DO UPDATE SET n=ts_source_categories.n+excluded.n
 ), users AS (
     INSERT INTO active_users (window_start, did)
     SELECT DISTINCT window_start, did FROM accepted ON CONFLICT DO NOTHING

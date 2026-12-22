@@ -10,7 +10,7 @@ import asyncpg
 from dotenv import load_dotenv
 
 from .config import Period, Watchlist
-from .matching import COLLECTION, bluesky_post
+from .matching import COLLECTION, bluesky_post, external_post
 from .store import LOCK, WORKSPACE, BatchWriter, save_watchlist, watchlist_info
 from .worker import retention_settings
 
@@ -69,12 +69,16 @@ def archive_batches(root, period, max_rows):
             if scanned + parquet.metadata.num_rows > max_rows:
                 raise ValueError("Archive row limit exceeded. Use a smaller range.")
             for batch in parquet.iter_batches(
-                batch_size=250, columns=["event_id", "did", "event_time", "text", "hashtags", "languages"]
+                batch_size=250, columns=["event_id", "did", "event_time", "text", "hashtags", "languages", "source", "source_url"]
             ):
                 scanned += batch.num_rows
                 posts = []
                 for row in batch.to_pylist():
                     if period.start <= row["event_time"] < period.end:
+                        if row.get("source") in ("github", "hackernews"):
+                            posts.append(external_post(row["source"], row["event_id"], row["source_url"],
+                                                       row["did"], row["event_time"], row["text"], row["hashtags"] or ()))
+                            continue
                         prefix = f'{row["did"]}:{COLLECTION}:'
                         if not row["event_id"].startswith(prefix):
                             raise ValueError("Archive event identity does not match its author")
@@ -96,9 +100,9 @@ async def backfill(conn, watchlist, revision, period, root, max_rows):
     async with conn.transaction():
         await conn.execute(LOCK)
         cutoff = await conn.fetchval("""
-            SELECT greatest(facts_from,date_trunc('hour',clock_timestamp(),'UTC')-$1::interval)
+            SELECT greatest(facts_from,clock_timestamp()-$1::interval)
             FROM bi_state
-        """, timedelta(days=fact_days))
+        """, min(timedelta(days=fact_days), timedelta(hours=int(os.getenv('RAW_HOURS',24)))))
         if period.start < cutoff:
             raise ValueError("Backfill must stay within the evidence retention window")
     writer = BatchWriter()
@@ -111,7 +115,7 @@ async def backfill(conn, watchlist, revision, period, root, max_rows):
             raise ValueError("Retention advanced while scanning. Retry with a newer range.")
         await conn.execute("""
             INSERT INTO bi_backfill_runs(revision_id,source,range_start,range_end,scanned)
-            VALUES($1,'bluesky',$2,$3,$4)
+            VALUES($1,'mixed',$2,$3,$4)
             ON CONFLICT (revision_id,source,range_start,range_end) DO UPDATE
             SET scanned=excluded.scanned,completed_at=clock_timestamp()
         """, revision, period.start, period.end, scanned)
@@ -126,6 +130,7 @@ async def main(args):
         if args.command == "seed":
             print(f"Demonstration watchlist ID: {await seed(conn)}")
         else:
+            await conn.execute("SELECT pg_advisory_lock_shared(2140083012)")
             period = Period(start=args.start, end=args.end)
             root = Path(os.getenv("ARCHIVE_PATH", "data/raw")).resolve(strict=True)
             print(f"Scanned rows: {await backfill(conn, args.watchlist, args.revision, period, root, args.max_rows)}")

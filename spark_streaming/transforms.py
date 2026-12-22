@@ -16,6 +16,7 @@ COMMIT = (
 )
 EVENT = (
     StructType().add("kind", "string").add("did", "string").add("time_us", LongType())
+    .add("source", "string").add("schema_version", LongType()).add("event_type", "string")
     .add("commit", COMMIT).add("_corrupt_record", "string")
 )
 
@@ -65,12 +66,18 @@ def parse_events(records, future_skew_seconds=300):
     # Kafka timestamps from the existing ingestor are producer timestamps. Using this
     # source field instead of the wall clock makes the validation stable on replay.
     latest = F.unix_micros("kafka_time") + future_skew_seconds * 1_000_000
+    legacy = (F.col("commit.collection") == "app.bsky.feed.post") & F.col("did").startswith("did:")
+    external = ((F.col("schema_version") == 1) & F.col("source").isin("github", "hackernews")
+                & F.col("event_type").isin("story", "comment", "issue", "pull")
+                & (F.col("commit.collection") == F.concat(F.lit("ts."), "event_type"))
+                & F.col("commit.rkey").rlike("^[1-9][0-9]{0,18}$")
+                & F.col("did").startswith(F.concat("source", F.lit(":"))))
     valid = data.where(
         F.col("_corrupt_record").isNull()
         & (F.col("kind") == "commit")
-        & (F.col("commit.collection") == "app.bsky.feed.post")
+        & (legacy | external)
         & (F.col("commit.operation") == "create")
-        & F.col("did").startswith("did:") & (F.length("did") > 4) & ~F.col("did").contains("\0")
+        & (F.length("did") > 4) & ~F.col("did").contains("\0")
         & (F.length("commit.rkey") > 0) & ~F.col("commit.rkey").contains("\0")
         & F.col("commit.record.text").isNotNull()
         & (F.col("time_us") > 0) & (F.col("time_us") <= latest)
@@ -106,7 +113,8 @@ def parse_events(records, future_skew_seconds=300):
     native_langs = F.transform(F.filter(langs, ascii_only), lambda lang: F.lower(lang))
     languages = F.array_distinct(F.concat(native_langs, exceptions["languages"]))
     return valid.select(
-        F.concat_ws(":", "did", "commit.collection", "commit.rkey").alias("event_id"),
+        F.when(legacy, F.concat_ws(":", "did", "commit.collection", "commit.rkey"))
+        .otherwise(F.concat_ws(":", "source", "event_type", "commit.rkey")).alias("event_id"),
         "did", F.timestamp_micros("time_us").alias("event_time"),
         F.array_distinct(F.concat(native_tags, exceptions["hashtags"])).alias("hashtags"),
         F.when(F.size(languages) > 0, languages).otherwise(F.array(F.lit("unknown"))).alias("languages"),

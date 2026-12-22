@@ -67,3 +67,10 @@ scrape_configs:
   - job_name: redis-exporter
     static_configs:
       - targets: ["redis-exporter:9121"]
+
+  - job_name: connectors
+    dns_sd_configs:
+      - names: ["github", "hackernews", "retention"]
+        type: A
+        port: 9101
+        refresh_interval: 30s

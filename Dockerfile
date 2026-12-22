@@ -48,4 +48,4 @@ WORKDIR /app/analytics
 ENV DBT_PROFILES_DIR=/app/analytics DBT_TARGET_PATH=/app/data/dbt-target \
     DBT_LOG_PATH=/app/data/dbt-logs DBT_SEND_ANONYMOUS_USAGE_STATS=false
 USER trendstream
-CMD ["dbt", "build"]
+CMD ["python", "locked_build.py"]

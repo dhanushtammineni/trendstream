@@ -37,6 +37,7 @@
     const timestamp = date.format(new Date(post.occurred_at));
     const meta = score === undefined ? timestamp : `Cosine similarity ${similarity.format(score)} · ${timestamp}`;
     node.append(element("p", meta, "post-meta"));
+    if (post.source_url) node.append(sourceLink({url: post.source_url, source_id: post.event_id.split(":")[0]}));
   }
 
   function sourceLink(source) {
@@ -47,8 +48,8 @@
     } catch {
       return element("span", source.source_id);
     }
-    if (url.origin !== "https://bsky.app" || url.username || url.password ||
-        !/^\/profile\/did:[^/]+\/post\/[^/]+$/.test(url.pathname)) {
+    if (url.username || url.password || (!["https://github.com", "https://news.ycombinator.com"].includes(url.origin) && (url.origin !== "https://bsky.app" ||
+        !/^\/profile\/did:[^/]+\/post\/[^/]+$/.test(url.pathname)))) {
       return element("span", source.source_id);
     }
     const link = element("a", source.source_id);
@@ -110,7 +111,7 @@
   askForm.addEventListener("submit", event => {
     event.preventDefault();
     const status = byId("ask-status");
-    const body = { question: byId("ask-question").value.trim() };
+    const body = { source: byId('live-source')?.value || 'all', question: byId("ask-question").value.trim() };
     const start = byId("ask-start").value;
     const end = byId("ask-end").value;
     if (!body.question || (start && end && new Date(start) >= new Date(end))) {
@@ -132,7 +133,7 @@
       report(searchStatus, "Enter a search query.", true);
       return;
     }
-    const body = { query: q, top_k: Number(byId("semantic-limit").value) };
+    const body = { source: byId('live-source')?.value || 'all', query: q, top_k: Number(byId("semantic-limit").value) };
     const hours = byId("semantic-range").value;
     if (hours) body.start = new Date(Date.now() - Number(hours) * 3600000).toISOString();
     submit.disabled = true;
@@ -147,7 +148,7 @@
         renderPost(item, post, post.similarity);
         return item;
       }));
-      report(searchStatus, result.matches.length
+      report(searchStatus, result.evidence_status === "expired" ? "Evidence expired. Use finalized history." : result.matches.length
         ? `${number.format(result.matches.length)} matching posts` : "No embedded posts in this range.");
     } catch (error) {
       report(searchStatus, error.message, true);

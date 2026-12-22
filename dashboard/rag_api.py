@@ -1,9 +1,10 @@
 """HTTP entry points for grounded questions and topic summaries."""
 import asyncio
+import hashlib
 from collections import OrderedDict
 from dataclasses import replace
 from time import monotonic, perf_counter
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -20,6 +21,7 @@ RETRIEVAL = histogram("rag_retrieval_seconds", "Time spent retrieving RAG eviden
 
 
 class AskRequest(BaseModel):
+    source: Literal["all", "bluesky", "github", "hackernews"] = "all"
     model_config = ConfigDict(extra="forbid")
     question: str = Field(min_length=1, max_length=500)
     start: AwareDatetime | None = None
@@ -37,6 +39,7 @@ class AskRequest(BaseModel):
 
 
 class Retrieval(BaseModel):
+    evidence_status: str = "recent"
     start: AwareDatetime | None = None
     end: AwareDatetime | None = None
     embedding_model: str | None = None
@@ -71,9 +74,12 @@ class RAGService:
         sources, evidence = select_context(posts, self.context, ranked=False)
         # Topic runs are immutable, but representatives can disappear during retention.
         key = (run.run_id, topic.cluster_index, topic.label, tuple(
-            (post.event_id, post.post_text, post.occurred_at) for post in topic.representatives
+            (post.event_id, hashlib.sha256(post.post_text.encode()).digest(), post.occurred_at) for post in topic.representatives
         ))
         async with self.locks[hash(key) % len(self.locks)]:
+            for expired in list(self.cache):
+                if self.cache[expired][0] <= monotonic():
+                    del self.cache[expired]
             entry = self.cache.get(key)
             if entry and monotonic() < entry[0]:
                 self.cache.move_to_end(key)
@@ -84,7 +90,14 @@ class RAGService:
                 sources, evidence, self.provider,
             )
             if self.ttl and result.status in {"answered", "insufficient_evidence"}:
-                self.cache[key] = (monotonic() + self.ttl, result)
+                deadline = monotonic() + self.ttl
+                self.cache[key] = (deadline, result)
+
+                def expire():
+                    if self.cache.get(key, (None,))[0] == deadline:
+                        self.cache.pop(key)
+
+                asyncio.get_running_loop().call_later(self.ttl, expire)
                 self.cache.move_to_end(key)
                 if len(self.cache) > 256:
                     self.cache.popitem(last=False)
@@ -104,14 +117,14 @@ async def ask(body: AskRequest, request: Request, response: Response) -> AskResu
     if service.provider is not None:
         with RETRIEVAL.labels("ask").time():
             found = await retrieve(
-                SearchRequest(query=body.question, start=body.start, end=body.end, top_k=top_k),
+                SearchRequest(source=body.source, query=body.question, start=body.start, end=body.end, top_k=top_k),
                 request.app.state.semantic, request.app.state.analytics.pool,
             )
         sources, evidence = select_context(
             [match.model_dump() for match in found.matches], replace(config, top_k=top_k),
         )
         metadata = metadata.model_copy(update=dict(
-            start=found.start, end=found.end, embedding_model=found.model_name,
+            start=found.start, end=found.end, evidence_status=found.evidence_status, embedding_model=found.model_name,
             embedding_revision=found.model_revision, retrieved=len(found.matches), selected=len(sources),
         ))
     result = await answer(body.question, sources, evidence, service.provider)

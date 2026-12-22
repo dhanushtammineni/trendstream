@@ -36,8 +36,12 @@ class AnalyticsService:
         self.clients = {window: set() for window in windows}
         self.locks = {window: asyncio.Lock() for window in windows}
 
-    async def snapshot(self, window):
+    async def snapshot(self, window, source='all'):
         key = f"trendstream:analytics:v1:{window}"
+        args = (self.pool, window)
+        if source != "all":
+            key += ":" + source
+            args += (source,)
         async with self.locks[window]:
             try:
                 cached = await self.redis.get(key)
@@ -50,11 +54,11 @@ class AnalyticsService:
             except RedisError:
                 redis_failed("get")
                 CACHE.labels("error").inc()
-                return await read_snapshot(self.pool, window)
+                return await read_snapshot(*args)
             except ValidationError:
                 pass
             CACHE.labels("miss").inc()
-            snapshot = await read_snapshot(self.pool, window)
+            snapshot = await read_snapshot(*args)
             try:
                 await self.redis.set(key, snapshot.model_dump_json(), ex=self.ttl)
                 REDIS_AVAILABLE.set(1)

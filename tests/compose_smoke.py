@@ -207,6 +207,16 @@ asyncio.run(main())
     with urlopen(address + "/static/intelligence.js", timeout=5) as response:
         assert b"Unusual activity" in response.read()
     print("Intelligence restart verified with fresh evidence and four mentions", flush=True)
+    for source, url in (("github","https://github.com/example/test/issues/1#issuecomment-42"),
+                        ("hackernews","https://news.ycombinator.com/item?id=42")):
+        mixed = dict(event, source=source, schema_version=1, event_type="comment",
+                     ingested_us=event["time_us"], did=source+":42", metadata={}, source_url=url,
+                     commit=dict(event["commit"], collection="ts.comment", rkey="42"))
+        compose("exec", "-T", "intelligence", "python", "-c", produce, json.dumps(mixed))
+        filtered = dict(query, source=source)
+        eventually("source-filtered matches", lambda: request(address, endpoint, filtered)["total_mentions"] == 2)
+        assert request(address, endpoint, filtered)["posts"][0]["source_url"] == url
+    assert request(address, endpoint, query)["total_mentions"] == 8
     with urlopen(address + "/intelligence", timeout=5) as response:
         assert b"Competitive intelligence" in response.read()
     if monitoring:
@@ -242,6 +252,8 @@ def main():
         env.update(MONITORING_DATA_DIR=(scratch / "monitoring").as_posix(), GRAFANA_ADMIN_PASSWORD="compose-test")
         env.update({f"{name}_IMAGE": f"trendstream-{name.lower()}:monitoring-test"
                     for name in ("APP", "ARCHIVE", "ML", "SPARK", "DBT")})
+    env.update(RETENTION_MODE="preview", EXPIRE_PARQUET="0", KAFKA_RETENTION_MODE="preview",
+               GITHUB_TOKEN="", GITHUB_REPOSITORIES="")
     command = [
         "docker", "compose", "--env-file", "docker/ci.env",
         "-p", scratch.name, "-f", "docker-compose.yml", "-f", "docker/compose.test.yml",

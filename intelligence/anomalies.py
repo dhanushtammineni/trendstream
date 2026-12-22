@@ -39,7 +39,18 @@ async def reconcile(conn, revision, start, end, history, minimum, threshold):
     rid = revision["id"]
     lower = start - HOUR * history
     facts, hours = await conn.fetchrow("SELECT facts_from,hours_from FROM bi_state")
+    start = max(start, facts)
+    if start >= end:
+        return 0, 0
     live, ranges = await sources(conn, revision, lower, end)
+    # Mixed source offsets cannot prove continuous coverage of a changing panel.
+    mixed = await conn.fetchval("""
+        SELECT EXISTS(SELECT FROM bi_matches WHERE revision_id=$1 AND source<>'bluesky'
+                      AND occurred_at >= $2 AND occurred_at < $3)
+    """, rid, lower, end)
+    if mixed:
+        live["observed_from"] = None
+        ranges = []
     roles = dict(await conn.fetch("SELECT entity_key,role FROM bi_entities WHERE revision_id=$1", rid))
     counts = {(h, k): n for h, k, n in await conn.fetch("""
         SELECT hour_start,entity_key,mentions FROM bi_mentions_hourly
@@ -85,7 +96,62 @@ async def reconcile(conn, revision, start, end, history, minimum, threshold):
         DELETE FROM bi_anomalies WHERE revision_id=$1 AND profile=$2 AND hour_start=$3
         AND entity_key=$4 AND kind=$5
     """, [(rid, PROFILE, *item) for item in existing])
-    return written, len(existing)
+    removed = len(existing)
+    if mixed:
+        new, old = await source_alerts(conn, rid, roles, live, max(facts,lower), start, end,
+                                       history, minimum, threshold)
+        written += new
+        removed += old
+    return written, removed
+
+
+async def source_alerts(conn, rid, roles, live, lower, start, end, history, minimum, threshold):
+    """Separate external mention baselines. Require activity in every quarter-hour."""
+    observed = set(map(tuple, await conn.fetch("""
+        SELECT source,date_trunc('hour',window_start,'UTC') FROM ts_source_minutes
+        WHERE window_start >= $1 AND window_start < $2 GROUP BY 1,2
+        HAVING count(DISTINCT floor(extract(minute FROM window_start)/15))=4
+    """, lower, end)))
+    counts = {(s,h,k): n for s,h,k,n in await conn.fetch("""
+        SELECT source,date_trunc('hour',occurred_at,'UTC'),entity_key,count(*) FROM bi_matches
+        WHERE revision_id=$1 AND occurred_at>=$2 AND occurred_at<$3 AND source<>'bluesky'
+        GROUP BY 1,2,3
+    """, rid, lower, end)}
+    profiles = {s: PROFILE + "/" + s for s in ("github","hackernews")}
+    stale = set(map(tuple, await conn.fetch("""
+        SELECT profile,hour_start,entity_key,kind FROM bi_anomalies
+        WHERE revision_id=$1 AND profile=ANY($2::text[]) AND hour_start>=$3 AND hour_start<$4
+    """, rid, list(profiles.values()), start, end)))
+    additions = []
+    created = 0
+    for source, profile in profiles.items():
+        past = defaultdict(list)
+        h = lower
+        while h < end:
+            valid = ((source,h) in observed and h >= live["effective_at"]
+                     and (not live["next_effective_at"] or h+HOUR <= live["next_effective_at"]))
+            for key, role in roles.items():
+                point = {"total": counts.get((source,h,key),0), "classified": 0} if valid else None
+                if h >= start:
+                    for kind, base, value, score in detect(past[key][-history:], point, role, minimum, threshold):
+                        # Sparse polls cannot substantiate a decline.
+                        if kind != "mention_drop":
+                            created += (profile,h,key,kind) not in stale
+                            stale.discard((profile,h,key,kind))
+                            additions.append((rid,profile,h,key,kind,base,value,score))
+                past[key].append(point)
+            h += HOUR
+    await conn.executemany("""
+        INSERT INTO bi_anomalies(revision_id,profile,hour_start,entity_key,kind,baseline,observed,severity,evidence)
+        VALUES($1,$2,$3,$4,$5,$6,$7,$8,'{}')
+        ON CONFLICT(revision_id,profile,hour_start,entity_key,kind)
+        DO UPDATE SET baseline=excluded.baseline,observed=excluded.observed,severity=excluded.severity
+    """, additions)
+    await conn.executemany("""
+        DELETE FROM bi_anomalies WHERE revision_id=$1 AND profile=$2 AND hour_start=$3
+        AND entity_key=$4 AND kind=$5
+    """, [(rid,*item) for item in stale])
+    return created, len(stale)
 
 
 async def evidence(conn, rid, key, hour, kind):

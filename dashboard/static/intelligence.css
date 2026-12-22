@@ -27,7 +27,16 @@
 #evidence p { margin: 8px 0; white-space: pre-wrap; }
 #evidence small { color: var(--muted); }
 #brand-tags, #phrases { padding-left: 20px; line-height: 1.9; }
+#results .metric { container-type: inline-size; }
+#results .value { font-size: clamp(1rem, 16cqi, 3rem); }
+#signals .value { font-size: clamp(1rem, 16cqi, 1.65rem); }
 @media (max-width: 600px) {
   .intelligence .filters > label, #report-form, #report-form label { width: 100%; }
   .intelligence canvas { height: 180px; }
 }
+
+#history-panel { margin-block: 24px; }
+#history-panel p { color: var(--muted); }
+#history-output { max-height: 420px; }
+#history-output meter { width: 100px; accent-color: var(--accent); }
+#history-output td { white-space: nowrap; }

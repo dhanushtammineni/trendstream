@@ -1,5 +1,7 @@
 """Competitive intelligence routes on the existing dashboard."""
 import hashlib
+from datetime import UTC, datetime, timedelta
+from typing import Literal
 import ipaddress
 import json
 import os
@@ -140,23 +142,103 @@ async def report(watchlist_id: ID, query: AnalyticsQuery, request: Request, conn
         if set(query.entities) - {entity["key"] for entity in revision["entities"]}:
             raise HTTPException(422, "Entities must belong to this revision")
         retention = await conn.fetchrow("SELECT facts_from,hours_from FROM bi_state")
+        cutoff = datetime.now(UTC) - timedelta(hours=int(os.getenv("RAW_HOURS", 24)))
         token = (item["data_version"], revision["id"], tuple(map(str, retention)),
                  int(time.time() // 10), query.model_dump_json())
-        key = "trendstream:intelligence:v1:" + hashlib.sha256(repr(token).encode()).hexdigest()
+        key = "trendstream:intelligence:v2:" + hashlib.sha256(repr(token).encode()).hexdigest()
         try:
             cached = await redis.get(key)
             if cached:
                 CACHE.labels("hit").inc()
                 result = json.loads(cached)
-                result["posts"] = jsonable_encoder(await analytics.evidence(conn, revision["id"], query, retention[0]))
+                result["posts"] = jsonable_encoder(await analytics.evidence(conn, revision["id"], query, max(retention[0], cutoff)))
                 return result
             CACHE.labels("miss").inc()
         except (RedisError, ValueError):
             CACHE.labels("error").inc()
-        result = jsonable_encoder(await analytics.snapshot(conn, revision, query))
+        result = jsonable_encoder(await analytics.snapshot(conn, revision, query, cutoff=cutoff))
         # Cache only derived analytics. Evidence stays in the retention-controlled database.
         try:
+            if query.start - (query.end - query.start) < cutoff + timedelta(seconds=10):
+                return result
             await redis.set(key, json.dumps({k: v for k, v in result.items() if k != "posts"}), ex=10)
         except RedisError:
             CACHE.labels("error").inc()
+        return result
+
+
+Source = Literal["all", "bluesky", "hackernews", "github"]
+
+
+@router.get("/activity")
+async def activity(conn: DB, source: Source = "all"):
+    """Observed minute activity. A missing stream has unknown coverage."""
+    rows = await conn.fetch("""
+        WITH totals AS (
+            SELECT window_start,post_count FROM post_counts
+            WHERE window_start >= date_trunc('minute',now())-interval '1439 minutes'
+              AND window_start <= now()
+        ), counts AS (
+            SELECT window_start,source,n FROM ts_source_minutes JOIN totals USING(window_start)
+            UNION ALL
+            SELECT window_start,'bluesky',post_count-coalesce(sum(n),0)
+            FROM totals LEFT JOIN ts_source_minutes USING(window_start) GROUP BY window_start,post_count
+        )
+        SELECT source,max(window_start) AS latest,sum(n)::bigint AS events
+        FROM counts WHERE n>0 AND ($1::text='all' OR source=$1) GROUP BY source
+    """, source)
+    return {"coverage": "observed_only", "minutes": 1440, "sources": [dict(r) for r in rows]}
+
+
+@router.get("/history")
+async def history(request: Request, conn: DB, start: datetime, end: datetime,
+                  grain: Literal["hour", "day", "month"] = "day",
+                  source: Source = "all", revision: int = 0):
+    if not start.tzinfo or not end.tzinfo or not 0 <= revision < 2**63:
+        raise HTTPException(422, "Supply UTC boundaries and a valid revision")
+    start, end = start.astimezone(UTC), end.astimezone(UTC)
+    if not start < end or end-start > timedelta(days={"hour": 31, "day": 366, "month": 3660}[grain]):
+        raise HTTPException(422, "Narrow the requested range")
+    for point in (start, end):
+        if (point.minute or point.second or point.microsecond or (grain != "hour" and point.hour)
+                or (grain == "month" and point.day != 1)):
+            raise HTTPException(422, "Align the range to whole UTC buckets")
+    async with conn.transaction(isolation="repeatable_read", readonly=True):
+        fence = await conn.fetchval("SELECT nullif(sealed_before,'-infinity') FROM ts_lifecycle")
+        if revision and not await conn.fetchval("SELECT id FROM bi_revisions WHERE id=$1", revision):
+            raise HTTPException(404, "Revision unavailable")
+        args = (grain, start, end, source, revision)
+        key = "trendstream:history:" + hashlib.sha256(repr((args, fence)).encode()).hexdigest()
+        redis = request.app.state.analytics.redis
+        try:
+            cached = await redis.get(key)
+            if cached:
+                return json.loads(cached)
+        except (RedisError, ValueError):
+            pass
+        rows = await conn.fetch("""
+            SELECT bucket,source,metric,dimension,n,positive,neutral,negative FROM ts_history
+            WHERE grain=$1 AND bucket >= $2 AND bucket < $3 AND ($4='all' OR source=$4)
+            AND revision=$5 AND metric IN ('events','mentions','anomaly','topics','coverage')
+            ORDER BY bucket,metric,source,dimension LIMIT 10001
+        """, *args)
+        if len(rows) > 10000:
+            raise HTTPException(422, "Too many results. Narrow the range")
+        totals = {}
+        items = [dict(row) for row in rows]
+        for row in items:
+            if row["metric"] == "mentions":
+                group = (row["bucket"], row["source"])
+                totals[group] = totals.get(group, 0) + row["n"]
+        for row in items:
+            if row["metric"] == "mentions":
+                row["share_of_voice"] = row["n"] / totals[row["bucket"],row["source"]]
+                row["classification_coverage"] = sum(row[k] for k in ("positive","neutral","negative")) / row["n"]
+        result = jsonable_encoder(dict(grain=grain, source=source, start=start, end=end,
+            revision=revision, sealed_before=fence, coverage="partial_observations",
+            evidence="aggregate_only", rows=items))
+        try:
+            await redis.set(key, json.dumps(result), ex=10)
+        except RedisError:
+            pass
         return result

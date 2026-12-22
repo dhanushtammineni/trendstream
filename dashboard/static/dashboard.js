@@ -163,6 +163,31 @@ function connect() {
   empty(byId("hashtags"), "Loading hashtags…");
   empty(byId("languages"), "Loading languages…");
   empty(byId("spikes"), "Loading trend spikes…");
+  const source = byId("live-source").value;
+  if (source !== "all") {
+    let timer;
+    const session = {close() { clearTimeout(timer); if (stream === session) stream = null; }};
+    stream = session;
+    const refresh = async () => {
+      try {
+        const query = new URLSearchParams({minutes: range.value, source});
+        const response = await fetch("/api/snapshot?" + query, {cache:"no-store", signal:AbortSignal.timeout(12000)});
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (stream !== session) return;
+        snapshot = data;
+        render(data);
+        status(data.total_posts ? "Observed" : "Coverage unknown");
+        if (!data.total_posts) {
+          byId("posts").textContent = byId("users").textContent = "?";
+          byId("volume-message").textContent = "No observations. Source coverage is unknown.";
+        }
+      } catch { if (stream === session) status("Unavailable"); }
+      if (stream === session) timer = setTimeout(refresh, 15000);
+    };
+    refresh();
+    return;
+  }
   const connection = new EventSource(`/api/events?minutes=${encodeURIComponent(range.value)}`);
   stream = connection;
   connection.onopen = () => {
@@ -205,6 +230,7 @@ async function initialize() {
 }
 
 range.addEventListener("change", connect);
+byId("live-source").addEventListener("change", connect);
 new ResizeObserver(drawVolume).observe(canvas);
 window.setInterval(updateStatus, 1000);
 window.addEventListener("pagehide", () => stream?.close());

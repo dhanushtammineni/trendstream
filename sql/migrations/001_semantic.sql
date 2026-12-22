@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS semantic_embeddings (
     PRIMARY KEY (model_key, event_id)
 );
 
+ALTER TABLE semantic_embeddings ADD COLUMN IF NOT EXISTS source_url text;
 CREATE INDEX IF NOT EXISTS semantic_embeddings_model_time
 ON semantic_embeddings (model_key, occurred_at DESC);
 

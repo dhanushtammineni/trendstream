@@ -1,7 +1,14 @@
 # TrendStream
 
-TrendStream ingests Bluesky posts and aggregates activity in PostgreSQL. The
-live dashboard reads the processor's minute aggregates.
+TrendStream aggregates Bluesky posts, Hacker News discussions and public GitHub
+activity in PostgreSQL. The live dashboard uses minute aggregates and the
+Intelligence dashboard compares watchlist revisions.
+
+**[Milestone 11 operations and verification](M11.md)** covers the v1 contract,
+optional connectors, migration, storage measurements and retention commands.
+The API limits recent evidence to 24 hours by default. Physical cleanup is opt-in.
+Review the recovery safeguards before shortening Kafka retention. Historical
+statistics are populated by the active retention worker.
 
 ## Run with Docker Compose
 
@@ -274,12 +281,11 @@ arrivals and can miss smaller or older discussions.
 | `TOPIC_WINDOW_HOURS`, `TOPIC_MAX_SAMPLES` | 6 hours, 2,000 newest posts |
 | `TOPIC_MIN_CLUSTER_SIZE`, `TOPIC_MIN_SAMPLES`, `TOPIC_INTERVAL_SECONDS` | 8, 4, 300 seconds |
 
-The topic window must be shorter than retention. The topic worker purges
-expired embedding rows and removes runs whose windows overlap expired
-history. Keep it running to enforce physical retention. The API applies the
-retention cutoff even between pruning passes.
+The topic window is capped by `RAW_HOURS`. The semantic API and embedding
+worker use the shorter of that duration and `SEMANTIC_RETENTION_DAYS`.
+[M11 maintenance](M11.md) owns physical expiry of embeddings and topic runs.
 
-The semantic store holds public Bluesky text, event identifiers, timestamps,
+The semantic store holds public source text, event identifiers, timestamps,
 and derived vectors. Keep the development API on loopback and restrict access
 before deploying it more broadly. Treat embeddings and topic labels as
 derived public-content data. The raw feed currently contains creates, so
@@ -480,6 +486,13 @@ dependencies are listed separately in `spark_streaming/requirements.txt` and
 Java installation. Docker Desktop manages image layers. The project bind
 mount on K holds Spark checkpoints, shuffle files and benchmark output under
 `data/spark/`.
+
+The connector stage calls the fully qualified Maven Dependency Plugin 3.9.0
+`copy-dependencies` goal, matching the POM. This avoids plugin-prefix lookup.
+Maven still needs access to the plugin, its dependencies and Spark artifacts.
+For a cold check, run `docker build --no-cache --target connector -f spark_streaming/Dockerfile .`.
+Check the first transfer error and repository URL in the Maven output if this fails.
+The earlier CI prefix error alone does not establish a Maven Central outage.
 
 ### Start or switch processors
 
@@ -909,13 +922,10 @@ Each entity is counted independently, including products with a configured paren
 
 ### Retention, replay and backfill
 
-`INTELLIGENCE_FACT_DAYS` defaults to 30 for evidence and exact mention facts.
-`INTELLIGENCE_AGGREGATE_DAYS` defaults to 90 for hourly counts. Both cutoffs advance on UTC
-hour boundaries. The worker advances the durable cutoff before pruning up to 2,000 rows
-per table per pass. It repeats passes until caught up and checks at least once a minute
-while running. This affects only Intelligence data. Revisions remain available after their
-counts expire. The cutoff never moves backward, so increasing a setting extends future
-retention and cannot restore expired coverage. Run the worker to enforce pruning.
+[M11 retention](M11.md) replaces the independent Intelligence prune loop.
+`RAW_HOURS` defaults to 24 and `HISTORY_DAYS` to 90. The old fact-day
+setting can further limit operator backfills. Revisions remain available.
+Increasing retention cannot restore deleted facts or roll back the write fence.
 
 Kafka replay and archive backfill cannot add matches before the fact cutoff. Keeping this
 write fence while hourly aggregates survive prevents double counting after fact deletion.
@@ -1083,7 +1093,7 @@ classifier licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.
 The [pinned revision](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest/commit/3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7)
 has roughly 500 MB of PyTorch weights. We use the original weights and a versioned
 preprocessing profile. The model provides three native classes and reuses the existing
-CPU stack. Runtime memory exceeds weight size. Throughput on this host remains unmeasured.
+CPU stack. Runtime memory exceeds weight size. See the bounded CPU measurements below.
 
 Only a single declared English tag (including regional variants) is eligible. Collapse
 whitespace, replace @mentions with `@user` and HTTP(S) URLs with `http`, preserve
@@ -1107,7 +1117,7 @@ a Compose limit of 1.5 CPUs and `SIGNAL_BATCH=8` (1–32). Identical normalized 
 share scores within a batch and across retained successful rows by SHA-256 and profile.
 Missing rows resume after restart. Empty, unknown-language, unsupported and failed
 results are unavailable. Failed inputs and missing model loads retry after five minutes.
-Retention cascades through post scores and prunes old anomalies.
+Retention cascades through post scores and removes old anomaly evidence URLs. Compact statistics persist.
 
 `POST /api/intelligence/watchlists/{id}/analytics` includes the model profile, summary,
 current and preceding per-entity distributions, net change, bucket distributions and
@@ -1161,28 +1171,37 @@ Worker coverage counts whole posts before attribution. No post or entity labels 
 
 ### Verification · 17 December 2026
 
-Local PostgreSQL 14 with synthetic fixtures and deterministic classification passed
-55 Python tests, with three opt-in Spark/semantic tests skipped. Three Node tests,
-Compose configuration and Prometheus config/rule checks passed. A tiny random-weight
-RoBERTa smoke test exercised CPU batching and truncation only. The 12 manually labeled
-examples in `intelligence.signals.EXAMPLES` include sarcasm, negation, mixed sentiment
-and ambiguous references. No pretrained predictions or accuracy measurements were
-available because the model was uncached and the download was blocked. Docker engine
-access blocked both Python and Spark integration runs. Desktop/mobile screenshot
-verification remains pending after browser startup failures. The FastAPI smoke check served
-the extended script, 59 synthetic classified mentions and a seeded anomaly with evidence.
-The populated Milestone 9 upgrade preserved existing matches and hourly counts.
-A separate-process PostgreSQL test with a mock classifier verified that matching
-continued while inference slept, a restarted worker classified a fresh match, and
-a one-post backfill processed zero rows on rerun. The test also checked exported
-backlog, coverage, inference and anomaly counters. The isolated database was stopped.
-Node tests cover loading, empty, unavailable, insufficient-history and error states.
+The pinned Cardiff model matched **9 of 12** manually labeled synthetic examples
+(75%, four examples per class). Both sarcasm cases were predicted positive instead of
+negative. The mixed review was predicted negative instead of neutral. Both negation
+examples and the ambiguous two-name question matched their labels. This small sanity
+check cannot estimate production accuracy or validate entity attribution.
 
-The local cache bind mount points at `data/ml-cache/hub` by default. Cache reuse
-across container restarts and live Grafana panels still need a Docker run.
-The sanity set has four expected labels per class. No examples were scored with
-the pretrained model, so accuracy, warm latency, throughput and worker memory
-are unmeasured. The 1.5 CPU limit is a configuration setting. Verification observed
-about 8.1 GB free on C and 164 GB on K. Temporary storage and verification logs
-are under ignored `data/m10/` on K. CI uses isolated PostgreSQL and deterministic
-mock inference without downloading pretrained weights or calling paid APIs.
+On Windows CPU with two PyTorch threads, six warm batches of eight short synthetic
+inputs took a median **136 ms per batch** and processed **59.7 inputs/s** in aggregate.
+The worker working set was **862.7 MiB** at the end of the probe. Timings cover
+tokenization and model execution, excluding loading, preprocessing, database work and
+polling. The test reused the 12 examples directly without the score cache. No Compose
+CPU quota was applied. These figures do not estimate end-to-end stream throughput.
+
+The host test verified hashes of all five pinned snapshot files from
+`data/ml-cache/hub`. Windows could not follow the Linux snapshot links, so an
+offline copy under `data/m10/windows-hub` was used without modifying the shared
+cache. The real model loaded across worker process restarts. Fresh matches were
+classified, unsupported and missing languages stayed unavailable, and a bounded
+backfill processed one post then zero on rerun. PostgreSQL 14 preserved existing
+Milestone 9 matches and hourly counts on upgrade. A separate delayed mock test
+confirmed that matching could continue during inference.
+
+Regression checks passed 55 Python tests and three Node tests, with three opt-in
+Spark/semantic tests skipped. CI uses deterministic mock inference. The FastAPI
+smoke check served the extended script, 59 synthetic classified mentions and a
+seeded anomaly with evidence. Node tests cover loading, empty, unavailable,
+insufficient-history and error states. Compose configuration and Prometheus
+configuration and rules passed validation.
+
+The follow-up [M11 verification](M11.md#local-verification-and-limits) passed
+the cold connector build, both CI Compose suites and desktop/mobile browser
+checks. Live Grafana panels and model cache persistence across container
+recreation remain unverified. Original M10 logs remain under ignored
+`data/m10/` on K.

@@ -66,7 +66,8 @@ async def scan(conn, start, end):
             )
         """, start - history * HOUR, stop)
         for revision in revisions:
-            async with conn.transaction(isolation="repeatable_read"):
+            async with conn.transaction():
+                await conn.execute("SELECT pg_advisory_xact_lock(2140083002)")
                 new, removed = await reconcile(conn, revision, start, stop, history, minimum, threshold)
             DETECTIONS.labels("created").inc(new)
             DETECTIONS.labels("retracted").inc(removed)

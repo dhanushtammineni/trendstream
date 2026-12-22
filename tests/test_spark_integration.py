@@ -108,6 +108,13 @@ class SparkIntegrationTests(unittest.IsolatedAsyncioTestCase):
                         self.assertEqual(write_rows(sink, [replay, replay]), (2, 0))
                         self.assertEqual(await database.fetchval("SELECT sum(post_count) FROM post_counts"), 4)
                         self.assertEqual(await database.fetchval("SELECT count(DISTINCT did) FROM active_users"), 3)
+                        mixed = [dict(recovered, source=s, schema_version=1, event_type="comment",
+                                      did=s+":42", commit=dict(recovered["commit"], collection="ts.comment", rkey="42"))
+                                 for s in ("github", "hackernews")]
+                        await drain(*mixed, *mixed)
+                        self.assertEqual(dict(await database.fetch("SELECT source,n FROM ts_source_minutes")),
+                                         {"github": 1, "hackernews": 1})
+                        self.assertEqual(await database.fetchval("SELECT sum(post_count) FROM post_counts"), 6)
                     finally:
                         if query is not None:
                             query.stop()

@@ -1,4 +1,6 @@
 """Extend the existing FastAPI dashboard and its Intelligence renderer."""
+import os
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from fastapi import HTTPException, Response
@@ -21,6 +23,7 @@ async def anomalies(watchlist_id: ID, query: AnalyticsQuery, conn: DB):
         if set(query.entities) - {entity["key"] for entity in revision["entities"]}:
             raise HTTPException(422, "Entities must belong to this revision")
         facts = await conn.fetchval("SELECT facts_from FROM bi_state")
+        facts = max(facts, datetime.now(UTC) - timedelta(hours=int(os.getenv("RAW_HOURS", 24))))
         return await feed(conn, revision["id"], query, facts)
 
 

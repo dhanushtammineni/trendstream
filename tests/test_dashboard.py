@@ -37,6 +37,13 @@ class LiveTests(unittest.IsolatedAsyncioTestCase):
         self.redis = Mock(get=AsyncMock(), set=AsyncMock(), publish=AsyncMock())
         self.service = AnalyticsService(None, self.redis, (15,), 10, 10, 0.01)
 
+    async def test_source_cache_keys(self):
+        self.redis.get.return_value = None
+        with patch("dashboard.live.read_snapshot", return_value=make_snapshot()):
+            for source in ("bluesky","hackernews","github"):
+                await self.service.snapshot(15, source)
+        self.assertEqual(len({call.args[0] for call in self.redis.set.await_args_list}), 3)
+
     async def test_cache_hit_and_fill(self):
         snapshot = make_snapshot()
         self.redis.get.side_effect = [None, snapshot.model_dump_json()]

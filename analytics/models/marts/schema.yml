@@ -2,7 +2,7 @@
 
 models:
   - name: stg_posts
-    description: Deduplicated Bluesky posts
+    description: Deduplicated source events
     columns:
       - name: event_id
         tests:
@@ -36,3 +36,19 @@ models:
       - name: language
         tests:
           - not_null
+
+  - name: fct_source_activity
+    columns:
+      - name: source
+        tests:
+          - not_null
+          - accepted_values:
+              values: ['bluesky', 'hackernews', 'github']
+      - name: events
+        tests: [not_null]
+  - name: fct_source_history
+    columns:
+      - name: bucket
+        tests: [not_null]
+      - name: n
+        tests: [not_null]

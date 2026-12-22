@@ -46,8 +46,22 @@ def bluesky_post(did, key, timestamp, text, hashtags, languages=None):
                 f"https://bsky.app/profile/{did}/post/{key}", text, tags, language)
 
 
+def external_post(source, uid, url, author, stamp, text, tags):
+    if (source not in ("github", "hackernews") or not uid.startswith(source + ":")
+            or not author.startswith(source + ":") or len(text) > 4096 or "\0" in text
+            or not url.startswith("https://github.com/" if source == "github" else "https://news.ycombinator.com/")):
+        raise ValueError("invalid external post")
+    return Post(source, uid, stamp, author, url, text, tuple(t for t in tags if len(t) <= 128)[:64])
+
+
 def decode_event(event):
     commit = event["commit"]
+    if commit["collection"].startswith("ts."):
+        from processor.transformations import identity
+        source, uid, url = identity(event)
+        record = commit["record"]
+        return external_post(source, uid, url, event["did"], EPOCH + timedelta(microseconds=event["time_us"]),
+                             record["text"], extract_hashtags(record))
     if commit["collection"] != COLLECTION or commit["operation"] != "create":
         return None
     time_us = event["time_us"]
