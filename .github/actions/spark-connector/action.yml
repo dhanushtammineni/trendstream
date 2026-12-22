@@ -1,0 +1,25 @@
+name: Prepare Spark connector
+description: Restore or resolve the pinned Maven stage on the builder used for Spark
+outputs:
+  builder:
+    description: Buildx builder with the resolved connector
+    value: ${{ steps.buildx.outputs.name }}
+runs:
+  using: composite
+  steps:
+    - id: buildx
+      uses: docker/setup-buildx-action@v4
+      with:
+        driver-opts: default-load=true
+    # GitHub persists immutable layers, not the mutable Maven cache mount.
+    # Export the small scratch stage so a cache hit materializes locally too.
+    - uses: docker/build-push-action@v7
+      with:
+        builder: ${{ steps.buildx.outputs.name }}
+        context: .
+        file: spark_streaming/Dockerfile
+        target: connector-cache
+        platforms: linux/amd64
+        outputs: type=local,dest=${{ runner.temp }}/spark-connector
+        cache-from: type=gha,scope=trendstream-spark-connector-amd64
+        cache-to: type=gha,scope=trendstream-spark-connector-amd64,mode=max,timeout=2m,ignore-error=true

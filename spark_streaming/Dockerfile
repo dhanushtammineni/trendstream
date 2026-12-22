@@ -1,15 +1,18 @@
 FROM maven:3.9.12-eclipse-temurin-17@sha256:a0603aab698040d9c94259f379ec0487da1678560748d6c7508483034033c53d AS connector
 WORKDIR /build
-COPY spark_streaming/pom.xml .
-# Keep the version in sync with pom.xml. Avoid repository prefix metadata lookup.
-RUN mvn -B -ntp -e org.apache.maven.plugins:maven-dependency-plugin:3.9.0:copy-dependencies \
-    -DincludeScope=runtime -DoutputDirectory=/connector
+COPY spark_streaming/pom.xml spark_streaming/resolve-connector.sh ./
+RUN --mount=type=cache,id=trendstream-spark-maven,target=/root/.m2/repository,sharing=locked \
+    timeout -k 10s 300s sh resolve-connector.sh
+
+# CI materializes only the verified JARs when warming the shared builder.
+FROM scratch AS connector-cache
+COPY --from=connector /connector/ /
 
 FROM python:3.11.9-slim-bookworm@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317
 RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre-headless tini && rm -rf /var/lib/apt/lists/*
 COPY spark_streaming/requirements.txt /tmp/spark-requirements.txt
 RUN pip install --no-cache-dir -r /tmp/spark-requirements.txt
-COPY --from=connector /connector /opt/spark-kafka
+COPY --from=connector-cache / /opt/spark-kafka/
 WORKDIR /app
 COPY telemetry.py .
 COPY spark_streaming spark_streaming

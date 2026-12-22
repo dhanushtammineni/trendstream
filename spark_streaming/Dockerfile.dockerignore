@@ -9,6 +9,7 @@ checkpoints
 !spark_streaming/
 !spark_streaming/Dockerfile
 !spark_streaming/pom.xml
+!spark_streaming/resolve-connector.sh
 !spark_streaming/requirements.txt
 !spark_streaming/*.py
 !processor/
