@@ -93,6 +93,21 @@ desired profiles. Use the usual consumer credentials for private packages.
 GitHub runner behavior, branch protection and GHCR package access are checked
 when the workflows run in the repository.
 
+Each GHCR image tag gets up to three `docker push` attempts using the already
+built image. The runner waits 15 seconds and then 30 seconds after transient
+failures such as `unknown blob`, HTTP 408, 429, 500, 502, 503 or 504, connection
+resets and timeouts. Authentication, permission, invalid reference, certificate
+and unrecognized errors stop publication immediately. Classification uses
+Docker's diagnostics, which can vary between client and registry versions.
+
+Each attempt has a four-minute limit. The workflow limits the entire push of
+one tag to 13 minutes including delays. Both timeouts allow ten seconds for
+termination before a forced kill. The 30-minute publish job limit still applies.
+Exhaustion fails the job. Earlier successful tags remain published, and a
+timed-out request may already have reached GHCR. Check the remote tags before
+rerunning a failed job. Run `bash tests/test_push_image.sh` on Linux to test
+the policy with mocked Docker commands and no registry access.
+
 Run the same isolated checks locally. They retain synthetic files under
 `data/compose-test-*` and stop their own containers while preserving volumes.
 

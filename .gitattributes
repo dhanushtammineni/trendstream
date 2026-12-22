@@ -1,0 +1,4 @@
+spark_streaming/resolve-connector.sh text eol=lf
+tests/test_spark_connector.sh text eol=lf
+docker/push-image.sh text eol=lf
+tests/test_push_image.sh text eol=lf
