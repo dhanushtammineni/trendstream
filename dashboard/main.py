@@ -1,6 +1,7 @@
 import asyncio
 import os
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -17,6 +18,7 @@ from redis.backoff import NoBackoff
 from redis.exceptions import RedisError
 
 from rag.provider import OpenAIProvider, ProviderSettings
+from research.config import Settings
 from telemetry import serve
 
 from .analytics import AnalyticsWindow, Categories, Count, Snapshot, Spikes, Volume
@@ -24,6 +26,7 @@ from .intelligence_api import router as intelligence_router
 from .live import DATABASE_ERRORS, AnalyticsService
 from .metrics import RequestMetrics
 from .rag_api import RAGService, router as rag_router
+from .research_api import router as research_router
 from .semantic_api import SemanticService, router as semantic_router
 
 STATIC = Path(__file__).with_name("static")
@@ -60,6 +63,12 @@ async def lifespan(app):
             app.state.semantic = SemanticService()
             llm_settings = ProviderSettings.from_env()
             app.state.rag = RAGService(OpenAIProvider(llm_settings, llm_client) if llm_settings else None)
+            cfg = app.state.research_settings = Settings.from_env()
+            app.state.research_slots = asyncio.Semaphore(cfg.concurrency)
+            app.state.research_provider = (
+                OpenAIProvider(replace(llm_settings, attempts=1), llm_client)
+                if cfg.provider and llm_settings else None
+            )
             tasks = [asyncio.create_task(service.publish()), asyncio.create_task(service.subscribe())]
             try:
                 yield
@@ -74,6 +83,7 @@ app.add_middleware(RequestMetrics)
 app.include_router(semantic_router)
 app.include_router(rag_router)
 app.include_router(intelligence_router)
+app.include_router(research_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

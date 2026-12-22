@@ -35,6 +35,9 @@ COPY docker/ml.txt /tmp/ml.txt
 RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/ml.txt \
     && pip install --no-cache-dir --only-binary=:all: --no-deps --index-url https://download.pytorch.org/whl/cpu "torch==2.7.1+cpu" \
     && pip check
+COPY docker/research.txt /tmp/research.txt
+RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/research.txt && pip check
+COPY research research
 COPY --from=app /app /app
 USER trendstream
 CMD ["uvicorn", "intelligence.web:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "15"]

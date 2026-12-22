@@ -17,7 +17,7 @@ class Embedder:
         self._model = None
         self._lock = threading.Lock()
 
-    def _load(self):
+    def _load(self, *, local_only=False):
         os.environ.setdefault("HF_HOME", str(self.settings.cache.parent))
         os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
         os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
@@ -29,6 +29,7 @@ class Embedder:
         model = SentenceTransformer(
             self.settings.name, revision=self.settings.revision, device="cpu",
             cache_folder=str(self.settings.cache), trust_remote_code=False,
+            local_files_only=local_only,
             model_kwargs={"use_safetensors": True},
         )
         if model.get_sentence_embedding_dimension() != DIMENSION:
@@ -38,10 +39,10 @@ class Embedder:
         model.max_seq_length = self.settings.max_tokens
         return model
 
-    def _encode(self, texts: list[str]):
+    def _encode(self, texts: list[str], *, local_only=False):
         with self._lock:
             if self._model is None:
-                self._model = self._load()
+                self._model = self._load(local_only=True) if local_only else self._load()
             vectors = self._model.encode(
                 texts, batch_size=self.settings.batch_size, normalize_embeddings=True,
                 show_progress_bar=False, convert_to_numpy=True,
@@ -50,7 +51,7 @@ class Embedder:
                 raise ValueError(f"Unexpected embedding shape {vectors.shape}")
             return vectors
 
-    async def encode(self, texts: list[str]):
+    async def encode(self, texts: list[str], *, local_only=False):
         if not texts:
             return []
-        return await asyncio.to_thread(self._encode, texts)
+        return await asyncio.to_thread(self._encode, texts, local_only=local_only)

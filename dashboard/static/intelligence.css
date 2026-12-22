@@ -40,3 +40,12 @@
 #history-output { max-height: 420px; }
 #history-output meter { width: 100px; accent-color: var(--accent); }
 #history-output td { white-space: nowrap; }
+#research { margin-block: 18px; overflow-wrap: anywhere; }
+#research p, #research h3, #research summary { margin-block: 12px; }
+#research-form label:first-child { flex: 1 0 100%; }
+#research textarea { resize: vertical; padding: 12px; border-radius: 8px; color: inherit; font: inherit; background: #101725; border: 1px solid var(--border); }
+#research-output article { padding: 10px 0; border-top: 1px solid var(--border); scroll-margin-top: 90px; }
+#research-output article:target { border-color: var(--accent); }
+#research-output a { color: var(--accent); }
+#research-output small { color: var(--muted); }
+#research-status[data-state="error"], #research-status[data-state="partial"] { color: #ffd288; }

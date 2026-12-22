@@ -245,7 +245,7 @@ def main():
     prefixes = ("ANALYTICS_", "APP_IMAGE", "ARCHIVE_", "CHECKPOINT_", "COMPOSE_", "CONTAINER_DATABASE_URL",
                 "DASHBOARD_", "DATABASE_URL", "DBT_IMAGE", "EMBEDDING_", "JETSTREAM_", "KAFKA_", "ML_IMAGE",
                 "POSTGRES_", "RAG_", "REDIS_URL", "SEMANTIC_", "SPARK_", "TOPIC_",
-                "METRICS_", "PROMETHEUS_", "GRAFANA_", "MONITORING_", "INTELLIGENCE_", "SIGNAL_")
+                "METRICS_", "PROMETHEUS_", "GRAFANA_", "MONITORING_", "INTELLIGENCE_", "SIGNAL_", "RESEARCH_")
     env = {key: value for key, value in os.environ.items() if not key.startswith(prefixes)}
     env.update(COMPOSE_TEST_DIR=scratch.as_posix(), ANALYTICS_PROCESSOR="spark" if args.spark else "python")
     if args.monitoring:

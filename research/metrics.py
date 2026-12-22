@@ -1,0 +1,15 @@
+from telemetry import counter, gauge, histogram
+
+REQUESTS = counter("research_requests", "Research request outcomes", "status")
+LATENCY = histogram("research_seconds", "End to end research latency")
+PLANNING = histogram("research_planning_seconds", "Plan construction")
+TOOLS = histogram("research_tool_seconds", "Research tool latency", "tool")
+CALLS = counter("research_calls", "Research tool calls", "tool")
+FAILURES = counter("research_tool_failures", "Tool failures", "tool")
+ITERATIONS = histogram("research_iterations", "Research passes", buckets=(1, 2, 3, 4, 5))
+PROVIDER = counter("research_provider_failures", "Provider errors", "phase")
+CITATIONS = counter("research_invalid_claims", "Rejected citations or claims")
+ABSTAIN = counter("research_abstentions", "Requests without an answer")
+TOKENS = counter("research_tokens", "Reported provider token usage")
+ACTIVE = gauge("research_active", "Active requests")
+BUDGET = counter("research_budget_exhausted", "Exhausted limits", "budget")

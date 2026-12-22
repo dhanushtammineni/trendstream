@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="/static/intelligence.css">
   <script src="/static/intelligence.js" defer></script>
   <script src="/static/history.js" defer></script>
+  <script src="/static/research.js" defer></script>
 </head>
 <body>
 <header class="topbar"><div class="shell topline">
@@ -43,6 +44,26 @@
     </details>
   </section>
   <p id="report-status" class="report-status" role="status" aria-live="polite">Loading watchlists…</p>
+  <section class="card" id="research">
+    <h2>Research Assistant</h2>
+    <p>Uses the project, watchlist, revision, entities, dates and source selected above. Align historical dates to whole UTC buckets.</p>
+    <form id="research-form">
+      <label>Research question<textarea id="research-question" required minlength="4" maxlength="500" rows="3"
+        placeholder="Which competitor gained the most share of voice?"></textarea></label>
+      <label>Examples<select id="research-examples">
+        <option value="">Choose a question</option>
+        <option>Compare the selected competitors with the previous period.</option>
+        <option>Why did negative sentiment increase?</option>
+        <option>What anomalies and emerging themes stand out?</option>
+        <option>Generate a competitive intelligence report.</option>
+      </select></label>
+      <label>Historical grain<select id="research-grain"><option value="hour">Hourly</option><option value="day">Daily</option><option value="month">Monthly</option></select></label>
+      <button type="submit" id="research-run">Run research</button>
+      <button type="button" id="research-cancel" hidden>Cancel</button>
+    </form>
+    <p role="status" id="research-status"></p>
+    <div id="research-output"></div>
+  </section>
   <section id="results" class="grid" aria-label="Competitive intelligence results" hidden>
     <article class="card metric"><h2>Total mentions</h2><p class="value" id="mentions"></p></article>
     <article class="card metric"><h2>Unique authors</h2><p class="value" id="authors"></p></article>

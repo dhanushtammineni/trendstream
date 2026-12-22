@@ -17,3 +17,4 @@ scipy==1.16.3
 threadpoolctl==3.6.0
 httpx==0.28.1
 prometheus-client==0.22.1
+-r docker/research.txt

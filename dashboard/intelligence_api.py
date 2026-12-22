@@ -28,6 +28,10 @@ LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
 def local_management(request: Request):
     if os.getenv("INTELLIGENCE_LOCAL_MANAGEMENT") != "1":
         raise HTTPException(403, "Local Intelligence management is disabled")
+    local_client(request)
+
+
+def local_client(request: Request):
     if request.url.hostname not in LOCAL_HOSTS:
         raise HTTPException(403, "Use a loopback dashboard URL")
     origin = request.headers.get("origin")

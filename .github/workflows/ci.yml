@@ -36,17 +36,19 @@ jobs:
             docker/app.txt
             docker/archive.txt
             docker/ml.txt
+            docker/research.txt
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
           package-manager-cache: false
       - name: Install test dependencies
         run: |
-          python -m pip install -r docker/app.txt -r docker/archive.txt -c docker/ml.txt numpy scipy scikit-learn threadpoolctl
+          python -m pip install -r docker/app.txt -r docker/archive.txt -r docker/research.txt -c docker/ml.txt numpy scipy scikit-learn threadpoolctl
           python -m pip check
       - name: Static checks
         run: |
-          python -m compileall -q telemetry.py archive dashboard evaluation ingestor intelligence processor rag semantic spark_streaming tests
+          python -m compileall -q telemetry.py archive dashboard evaluation ingestor intelligence processor rag research semantic spark_streaming tests
+          node --check dashboard/static/research.js
           node --check dashboard/static/dashboard.js
           node --check dashboard/static/semantic.js
           node --check dashboard/static/intelligence.js
@@ -68,7 +70,8 @@ jobs:
           RUN_SEMANTIC_INTEGRATION: "0"
         run: |
           python -B -m unittest discover -s tests -v
-          node --test tests/test_rag_dashboard.cjs tests/test_intelligence_dashboard.cjs
+          node --test tests/test_rag_dashboard.cjs tests/test_intelligence_dashboard.cjs tests/test_research_dashboard.cjs
+          python -B -m evaluation.research
 
   integration:
     runs-on: ubuntu-24.04

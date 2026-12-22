@@ -4,6 +4,9 @@ TrendStream aggregates Bluesky posts, Hacker News discussions and public GitHub
 activity in PostgreSQL. The live dashboard uses minute aggregates and the
 Intelligence dashboard compares watchlist revisions.
 
+The [M12 Research Assistant](M12.md) investigates a selected watchlist using
+read-only tools and returns findings linked to observations.
+
 **[Milestone 11 operations and verification](M11.md)** covers the v1 contract,
 optional connectors, migration, storage measurements and retention commands.
 The API limits recent evidence to 24 hours by default. Physical cleanup is opt-in.
@@ -1205,3 +1208,122 @@ the cold connector build, both CI Compose suites and desktop/mobile browser
 checks. Live Grafana panels and model cache persistence across container
 recreation remain unverified. Original M10 logs remain under ignored
 `data/m10/` on K.
+
+## Milestone 12 · Research Assistant
+
+Use **Research Assistant** on the [Intelligence page](http://127.0.0.1:8000/intelligence).
+Select an existing project, watchlist, immutable revision, entities, time range
+and source above the question. Try “Which competitor gained share of voice?”,
+“Why did negative sentiment increase?” or “How do Hacker News and Bluesky
+discussions differ?”. For a weekly report set seven days in the filters and ask
+“Generate a competitive intelligence report.” Dates in the form determine the
+scope even if the wording suggests a different period.
+
+### Start locally
+
+Use the existing Compose project and volumes. For a fresh environment follow
+the setup at the top of this file first. With the normal Python writer setup,
+run these commands in PowerShell from the repository root.
+
+```powershell
+$env:RESEARCH_ENABLED="1"
+$env:RESEARCH_PROVIDER="0"
+$env:RETENTION_MODE="preview"
+$env:EXPIRE_PARQUET="0"
+$env:KAFKA_RETENTION_MODE="preview"
+docker compose build dashboard
+docker compose --profile intelligence up -d --wait dashboard intelligence
+```
+
+On a host installation update the project virtual environment with
+`.venv\Scripts\python.exe -B -m pip install --cache-dir data/pip-cache -r docker/research.txt`
+and run `.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000`
+against the configured local services. Use the established semantic and signals
+profiles for vectors, classifications and alerts. Research only loads cached
+embedding weights. Missing optional services can produce partial reports.
+
+### How research works
+
+The existing Ask endpoint retrieves recent text for a grounded answer. Research
+can compare two time windows, check data availability and investigate a signal
+with several tools before reporting. LangChain 1.7.1 supplies typed tools and
+message objects. LangGraph 1.3.5 routes a request through scope resolution,
+coverage, planning, validation, execution, sufficiency checks, optional follow-up,
+synthesis and citation validation. State lives for one request. The nine tools are
+
+| Tool | Observation |
+|---|---|
+| `context` | Selected entities and revision |
+| `coverage` | Recent match availability and finalized history boundary |
+| `activity` | Entity mentions and time buckets |
+| `comparison` | Selected mentions and share of voice |
+| `previous` | Previous equal period, counts and percentage-point change |
+| `sentiment` | Attributable classified tone and bucket trends |
+| `anomalies` | Recent alert baselines or finalized counts |
+| `semantic` | Recent matched pgvector results with original links |
+| `topics` | Repeated phrases or increases in sampled phrase frequency |
+
+### API
+
+`POST /api/research` requires local JSON requests. Obtain IDs from
+`GET /api/intelligence/projects` and `GET /api/intelligence/watchlists/{id}`.
+Replace the illustrative IDs, keys and dates with your own selection.
+
+```json
+{
+  "question": "Compare the selected competitors with the previous period.",
+  "project_id": 1, "watchlist_id": 2, "revision_id": 3,
+  "entities": ["rail", "bus"], "source": "all", "grain": "day",
+  "start": "2026-12-01T00:00:00Z", "end": "2026-12-08T00:00:00Z"
+}
+```
+
+Omitting `revision_id` selects the latest revision. The interval is half-open,
+timezone-aware and at most 90 days. Choose `all`, `bluesky`, `github` or
+`hackernews`. History uses `hour` (default), `day` or `month`. Align historical
+requests to whole UTC buckets. Older hourly history can expire while daily
+and monthly counts persist. No historical post reconstruction, causal
+attribution or additive distinct-author estimates are available.
+
+The response includes `status`, `question`, `scope`, `plan`, `summary`,
+`findings`, `evidence`, `limitations`, `conclusion` and `execution`. Each finding's
+`citation` identifies a registry entry. Statistical entries retain scope,
+time bounds and counts. Text entries can contain untrusted public excerpts.
+The renderer uses text nodes and restricts external links. Citation validation
+checks exact registry correspondence and fixed numerical renderings. It cannot
+prove source truth, representativeness or causation.
+
+HTTP 200 covers `complete`, `partial`, `insufficient_evidence`,
+`clarification_required` and `provider_unavailable`. Check findings before
+using a fallback. Disabled research or a failed run uses 503, capacity uses
+429, invalid input uses 422 and nonlocal requests are forbidden. Cancel in
+the browser to abort the request.
+
+### Configuration and limits
+
+Both research and research provider calls default to off. Enable
+`RESEARCH_ENABLED=1` for local deterministic planning. Only set
+`RESEARCH_PROVIDER=1` with authorization to send questions and use the
+existing `RAG_LLM_BASE_URL`, `RAG_LLM_MODEL` and `RAG_LLM_API_KEY` configuration.
+The optional provider chooses typed actions and ranks opaque citation IDs.
+It receives the question and limited metadata. Retrieved posts, URLs,
+entity names from storage and raw provider output stay out of the exchange.
+Do not paste confidential data into questions. Keep the dashboard on
+loopback. Local guards do not provide authentication or tenant isolation.
+
+| Environment variable | Default |
+|---|---:|
+| RESEARCH_ITERATIONS | 3 |
+| RESEARCH_CALLS | 12 |
+| RESEARCH_PLANNING | 2 |
+| RESEARCH_SYNTHESIS | 2 |
+| RESEARCH_DEADLINE | 90 seconds |
+| RESEARCH_TOOL_TIMEOUT | 10 seconds |
+| RESEARCH_CONCURRENCY | 2 per process |
+
+Run `.venv\Scripts\python.exe -B -m evaluation.research` for the offline suite.
+The local run matched 28/28 expected tool sets and outcomes, yielded findings
+for 21/28 questions and abstained for seven. It validated 100/100 citations
+and 100/100 selected numerical checks. Scripted provider replay passed 23/23
+eligible cases. These results measure fixture behavior. See [M12.md](M12.md)
+for verification commands, evidence boundaries and deferred real-provider work.

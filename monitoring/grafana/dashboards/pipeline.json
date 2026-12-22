@@ -93,6 +93,18 @@
       "gridPos": {"x":12,"y":32,"w":12,"h":8},
       "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
       "targets": [{"refId":"A","expr":"trendstream_retention{measure=~\"hours_due|pending|rejected\"}","legendFormat":"{{measure}}"},{"refId":"B","expr":"trendstream_retention_recovery","legendFormat":"{{measure}}"}]
+    },
+    {
+      "id": 11, "title": "Research outcomes per second", "type": "timeseries",
+      "gridPos": {"x":0,"y":40,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "targets": [{"refId":"A","expr":"sum by (status) (rate(trendstream_research_requests_total[$__rate_interval]))","legendFormat":"{{status}}"}]
+    },
+    {
+      "id": 12, "title": "Research tool latency p95 (seconds)", "type": "timeseries",
+      "gridPos": {"x":12,"y":40,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "targets": [{"refId":"A","expr":"histogram_quantile(0.95, sum by (le,tool) (rate(trendstream_research_tool_seconds_bucket[$__rate_interval])))","legendFormat":"{{tool}}"}]
     }
   ]
 }
