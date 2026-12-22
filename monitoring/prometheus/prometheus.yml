@@ -22,6 +22,12 @@ scrape_configs:
   - job_name: dashboard
     static_configs:
       - targets: ["dashboard:9101"]
+  - job_name: scheduler
+    dns_sd_configs:
+      - names: ["scheduler"]
+        type: A
+        port: 9101
+        refresh_interval: 15s
   - job_name: processor
     dns_sd_configs:
       - names: ["processor"]

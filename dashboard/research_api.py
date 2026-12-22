@@ -3,12 +3,14 @@ from time import monotonic
 
 from fastapi import APIRouter, HTTPException, Request, Response
 
+from accounts.security import authorized, require
+from accounts.storage import save_report, target
+
 from research import metrics
 from research.data import ResearchData
 from research.graph import investigate
 from research.schemas import Question, Report
 
-from .intelligence_api import local_client
 
 router = APIRouter()
 
@@ -20,7 +22,10 @@ async def research(body: Question, request: Request, response: Response):
     if not cfg.enabled:
         metrics.REQUESTS.labels("disabled").inc()
         raise HTTPException(503, "Research is disabled")
-    local_client(request)
+    user = require()
+    async with authorized(request) as c:
+        rev = await target(c,body,user.space)
+        body = body.model_copy(update={"revision_id":rev["id"]})
     if state.research_slots.locked():
         metrics.REQUESTS.labels("busy").inc()
         metrics.BUDGET.labels("concurrency").inc()
@@ -39,6 +44,10 @@ async def research(body: Question, request: Request, response: Response):
                     raise HTTPException(499, "Research cancelled")
             report = await job
             outcome = report.status
+            async with authorized(request,write=True) as c:
+                mode = "provider-assisted" if report.execution.synthesis_attempts and outcome != "provider_unavailable" else "deterministic"
+                saved = await save_report(c,user,body,report,mode)
+                response.headers["X-Report-ID"] = str(saved)
             if not report.findings:
                 metrics.ABSTAIN.inc()
             if outcome == "error":

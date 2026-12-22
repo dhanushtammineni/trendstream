@@ -246,12 +246,20 @@ class ApiTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         app.include_router(router)
         self.state = app.state
-        self.state.analytics = SimpleNamespace(pool=None)
+        from accounts.security import Gate, Policy
+        app.add_middleware(Gate)
+        self.state.policy = Policy()
+        session = AsyncMock(return_value=dict(uid=1,space="fixture",role="editor"))
+        self.state.analytics = SimpleNamespace(pool=SimpleNamespace(fetchrow=session))
+        self.enterContext(patch("dashboard.research_api.authorized"))
+        self.enterContext(patch("dashboard.research_api.target",return_value={"id":3}))
+        self.enterContext(patch("dashboard.research_api.save_report",return_value=1))
         self.state.semantic = None
         self.state.research_settings = Settings(enabled=True)
         self.state.research_slots = asyncio.Semaphore(1)
         self.state.research_provider = None
-        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1")
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1",
+            cookies={self.state.policy.cookie:"x"*43},headers={"X-TrendStream":"1"})
         self.addAsyncCleanup(self.client.aclose)
         self.body = question().model_dump(mode="json")
 

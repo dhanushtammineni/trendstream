@@ -1,0 +1,30 @@
+.account-bar,.jump,.fields,.account form,.login form { display:flex; align-items:center; flex-wrap:wrap; gap:12px; }
+.account-bar { padding:14px 0; color:var(--muted); border-bottom:1px solid var(--border); }
+.account-bar a,.account a { color:var(--accent); text-underline-offset:4px; }
+.account-bar a { margin-left:auto; }
+.account-bar select { max-width:min(300px,100%); }
+.login { min-height:100vh; display:grid; place-items:center; padding:20px; }
+.login main { width:min(420px,100%); min-width:0; }
+.login form,.account form,.fields { align-items:end; margin-block:18px; }
+.login label,.account label { display:grid; gap:7px; color:var(--muted); font-size:.9rem; min-width:0; max-width:100%; }
+.login label,.login button,.account h3 { flex-basis:100%; }
+.login input,.account input,.account select { padding:10px; color:var(--text); background:var(--background); border:1px solid var(--border); border-radius:8px; min-width:0; max-width:100%; font:inherit; }
+.login h1,.account h2,.account h3 { margin:15px 0 10px; }
+.login p,.account p { color:var(--muted); line-height:1.6; }
+.account,.account .card,.account article { overflow-wrap:anywhere; min-width:0; }
+.account .card { margin-block:22px; }
+.account .pair { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
+.pair form { display:grid; align-content:start; }
+.account article { padding:14px 0; border-bottom:1px solid var(--border); }
+.account article button,.account article a { margin:8px 10px 0 0; }
+#account-status { position:sticky; top:0; z-index:2; background:var(--background); color:var(--accent); padding:12px 0; }
+#account-status.error,#status { color:#ffd288; }
+.account section { scroll-margin-top:60px; }
+.account #detail { max-height:600px; overflow:auto; }
+@media(max-width:640px) {
+ .account .pair { grid-template-columns:minmax(0,1fr); gap:0; }
+ .account-bar a { margin-left:0; }
+ .account label,.account form button,.fields label { width:100%; }
+ .account-bar select { flex:1; min-width:110px; }
+ .account .card { padding:16px; }
+}

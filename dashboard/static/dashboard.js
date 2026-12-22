@@ -219,7 +219,9 @@ async function initialize() {
     const options = await response.json();
     staleAfter = options.stale_after_seconds * 1000;
     range.replaceChildren(...options.windows.map(minutes => new Option(describeWindow(minutes), minutes)));
-    range.value = options.default;
+    const prefs = (await window.accountReady)?.prefs;
+    range.value = options.windows.includes(prefs?.hours * 60) ? prefs.hours * 60 : options.default;
+    if (prefs) byId("live-source").value = prefs.source;
     range.disabled = false;
     connect();
   } catch {

@@ -22,6 +22,9 @@ async def main():
         async with conn.transaction():
             for name in ("sql/init.sql", "sql/migrations/004_history.sql"):
                 await conn.execute((ROOT / name).read_text(encoding="utf-8"))
+        name = "sql/migrations/005_workspaces.sql"
+        await conn.execute((ROOT / name).read_text(encoding="utf-8"))
+        print(f"Applied {name}")
     finally:
         await conn.close()
 

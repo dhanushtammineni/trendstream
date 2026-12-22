@@ -2,7 +2,6 @@
 import hashlib
 from datetime import UTC, datetime, timedelta
 from typing import Literal
-import ipaddress
 import json
 import os
 import time
@@ -14,6 +13,8 @@ from fastapi.encoders import jsonable_encoder
 from redis.exceptions import RedisError
 
 from intelligence import analytics, store
+from intelligence.scope import principal, workspace
+from accounts.security import audit, authorized, require
 from intelligence.config import AnalyticsQuery, Project, RevisionUpdate, Watchlist
 from telemetry import counter
 
@@ -22,44 +23,24 @@ from .live import DATABASE_ERRORS
 router = APIRouter(prefix="/api/intelligence", tags=["intelligence"])
 ID = Annotated[int, Path(gt=0, le=2**63 - 1)]
 CACHE = counter("intelligence_cache", "Intelligence cache lookups by outcome", "outcome")
-LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
 
 
-def local_management(request: Request):
-    if os.getenv("INTELLIGENCE_LOCAL_MANAGEMENT") != "1":
-        raise HTTPException(403, "Local Intelligence management is disabled")
-    local_client(request)
-
-
-def local_client(request: Request):
-    if request.url.hostname not in LOCAL_HOSTS:
-        raise HTTPException(403, "Use a loopback dashboard URL")
-    origin = request.headers.get("origin")
-    if origin and origin != f"{request.url.scheme}://{request.url.netloc}":
-        raise HTTPException(403, "Management requires a same-origin request")
-    # Docker's port forward reaches the container through a private bridge.
-    if request.client is None:
-        raise HTTPException(403, "Local client required")
-    try:
-        address = ipaddress.ip_address(request.client.host)
-    except ValueError as exc:
-        raise HTTPException(403, "Local client required") from exc
-    if not address.is_loopback and not (
-        os.getenv("INTELLIGENCE_DOCKER_BRIDGE") == "1"
-        and address.version == 4 and address in ipaddress.ip_network("172.16.0.0/12")
-        and address.packed[-1] == 1
-    ):
-        raise HTTPException(403, "Local client required")
-    if any(header in request.headers for header in ("forwarded", "x-forwarded-for", "x-real-ip")):
-        raise HTTPException(403, "Forwarded management requests are disabled")
-    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
-        raise HTTPException(415, "Management requires application/json")
+def editor_access(request: Request):
+    if principal.get() is None:
+        raise HTTPException(403, "Editor required")
+    request.state.editor = require()
 
 
 async def connection(request: Request):
     try:
-        async with request.app.state.analytics.pool.acquire(timeout=3) as conn:
-            yield conn
+        user = getattr(request.state,"editor",None)
+        if user:
+            async with authorized(request,write=True) as conn:
+                yield conn
+                await audit(conn,request.scope["endpoint"].__name__,user)
+        else:
+            async with request.app.state.analytics.pool.acquire(timeout=3) as conn:
+                yield conn
     except store.Conflict as exc:
         raise HTTPException(409, str(exc)) from exc
     except asyncpg.UniqueViolationError as exc:
@@ -69,7 +50,7 @@ async def connection(request: Request):
 
 
 DB = Annotated[asyncpg.Connection, Depends(connection)]
-WRITE = [Depends(local_management)]
+WRITE = [Depends(editor_access)]
 
 
 @router.get("/projects")
@@ -86,7 +67,7 @@ async def create_project(body: Project, conn: DB):
 async def rename_project(project_id: ID, body: Project, conn: DB):
     result = await conn.fetchval("""
         UPDATE bi_projects SET name=$3 WHERE id=$1 AND workspace_key=$2 RETURNING id
-    """, project_id, store.WORKSPACE, body.name)
+    """, project_id, workspace(), body.name)
     if result is None:
         raise HTTPException(404, "Project not found")
     return {"id": result}
@@ -147,7 +128,7 @@ async def report(watchlist_id: ID, query: AnalyticsQuery, request: Request, conn
             raise HTTPException(422, "Entities must belong to this revision")
         retention = await conn.fetchrow("SELECT facts_from,hours_from FROM bi_state")
         cutoff = datetime.now(UTC) - timedelta(hours=int(os.getenv("RAW_HOURS", 24)))
-        token = (item["data_version"], revision["id"], tuple(map(str, retention)),
+        token = (workspace(), item["data_version"], revision["id"], tuple(map(str, retention)),
                  int(time.time() // 10), query.model_dump_json())
         key = "trendstream:intelligence:v2:" + hashlib.sha256(repr(token).encode()).hexdigest()
         try:
@@ -209,10 +190,12 @@ async def history(request: Request, conn: DB, start: datetime, end: datetime,
             raise HTTPException(422, "Align the range to whole UTC buckets")
     async with conn.transaction(isolation="repeatable_read", readonly=True):
         fence = await conn.fetchval("SELECT nullif(sealed_before,'-infinity') FROM ts_lifecycle")
-        if revision and not await conn.fetchval("SELECT id FROM bi_revisions WHERE id=$1", revision):
+        if revision and not await conn.fetchval("""SELECT r.id FROM bi_revisions r
+            JOIN bi_watchlists w ON w.id=r.watchlist_id JOIN bi_projects p ON p.id=w.project_id
+            WHERE r.id=$1 AND p.workspace_key=$2""", revision, workspace()):
             raise HTTPException(404, "Revision unavailable")
         args = (grain, start, end, source, revision)
-        key = "trendstream:history:" + hashlib.sha256(repr((args, fence)).encode()).hexdigest()
+        key = "trendstream:history:" + hashlib.sha256(repr((workspace(), args, fence)).encode()).hexdigest()
         redis = request.app.state.analytics.redis
         try:
             cached = await redis.get(key)

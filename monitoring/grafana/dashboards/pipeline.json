@@ -105,6 +105,37 @@
       "gridPos": {"x":12,"y":40,"w":12,"h":8},
       "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
       "targets": [{"refId":"A","expr":"histogram_quantile(0.95, sum by (le,tool) (rate(trendstream_research_tool_seconds_bucket[$__rate_interval])))","legendFormat":"{{tool}}"}]
+    },
+    {
+      "id": 13, "title": "Authentication, sessions and denials", "type": "timeseries",
+      "gridPos": {"x":0,"y":48,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "targets": [
+        {"refId":"A","expr":"rate(trendstream_auth_outcomes_total[$__rate_interval])","legendFormat":"Auth {{outcome}}"},
+        {"refId":"B","expr":"rate(trendstream_access_denied_total[$__rate_interval])","legendFormat":"Denied {{reason}}"},
+        {"refId":"C","expr":"rate(trendstream_session_activity_total[$__rate_interval])","legendFormat":"Sessions {{event}}"}
+      ]
+    },
+    {
+      "id": 14, "title": "Business alerts and inbox", "type": "timeseries",
+      "gridPos": {"x":12,"y":48,"w":12,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "targets": [
+        {"refId":"A","expr":"rate(trendstream_alert_evaluations_total[$__rate_interval])","legendFormat":"Evaluations {{outcome}}"},
+        {"refId":"B","expr":"rate(trendstream_alert_occurrences_total[$__rate_interval])","legendFormat":"Occurrences"},
+        {"refId":"C","expr":"rate(trendstream_notifications_total[$__rate_interval])","legendFormat":"Notifications {{kind}}"},
+        {"refId":"D","expr":"histogram_quantile(0.95,sum by (le) (rate(trendstream_alert_evaluation_seconds_bucket[$__rate_interval])))","legendFormat":"Evaluation p95 seconds"}
+      ]
+    },
+    {
+      "id": 15, "title": "Report jobs and persistence", "type": "timeseries",
+      "gridPos": {"x":0,"y":56,"w":24,"h":8},
+      "datasource": {"type":"prometheus","uid":"trendstream-prometheus"},
+      "targets": [
+        {"refId":"A","expr":"rate(trendstream_scheduled_reports_total[$__rate_interval])","legendFormat":"Jobs {{outcome}}"},
+        {"refId":"B","expr":"max(trendstream_scheduler_backlog)","legendFormat":"Due jobs and rules"},
+        {"refId":"C","expr":"rate(trendstream_history_failures_total[$__rate_interval])","legendFormat":"Persistence errors"}
+      ]
     }
   ]
 }

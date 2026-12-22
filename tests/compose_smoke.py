@@ -8,7 +8,9 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from http.cookiejar import CookieJar
+from secrets import token_urlsafe
+from urllib.request import HTTPCookieProcessor, Request, build_opener, urlopen
 
 from compose_jetstream import POST_COUNT, RAIL
 from compose_monitoring import Monitoring
@@ -28,15 +30,34 @@ def eventually(label, ready, seconds=90):
     raise AssertionError(f"Timed out waiting for {label}")
 
 
+dashboard_client = build_opener(HTTPCookieProcessor(CookieJar()))
+dashboard_origin = None
+
+
+SMOKE_PASSWORD = token_urlsafe(30)
+
+
+def sign_in(address):
+    global dashboard_origin
+    if dashboard_origin == address:
+        return
+    dashboard_origin = address
+    body = {"login":"smoke-user","password":SMOKE_PASSWORD}
+    request(address, "/api/auth/register", body)
+    request(address, "/api/auth/login", body)
+
+
 def request(base, path, data=None):
     body = json.dumps(data).encode() if data is not None else None
     req = Request(base + path, data=body, headers={"Content-Type": "application/json"})
-    with urlopen(req, timeout=30) as response:
+    if base == dashboard_origin:
+        req.add_header("X-TrendStream", "1")
+    with (dashboard_client.open if base == dashboard_origin else urlopen)(req, timeout=30) as response:
         return json.load(response)
 
 
 def snapshot_received(base):
-    with urlopen(f"{base}/api/events?minutes=15", timeout=5) as response:
+    with dashboard_client.open(f"{base}/api/events?minutes=15", timeout=5) as response:
         assert response.headers.get_content_type() == "text/event-stream"
         deadline = time.monotonic() + 10
         while time.monotonic() < deadline:
@@ -110,6 +131,7 @@ def smoke(compose, *, spark, monitoring):
             f"assert db.execute('SELECT count(*) FROM stg_posts').fetchone() == ({POST_COUNT},)")
 
     address = "http://" + compose("port", "dashboard", "8000", capture=True).strip()
+    sign_in(address)
     assert request(address, "/health/ready")["redis"]
     eventually("SSE snapshot", lambda: snapshot_received(address))
     compose("--profile", "semantic", "up", "-d", "--wait", "--wait-timeout", "120", "embeddings", "topics")
@@ -164,6 +186,10 @@ def intelligence_smoke(compose, *, monitoring):
     compose("up", "-d", "--wait", "--wait-timeout", "120", "dashboard", "intelligence")
     compose("exec", "-T", "intelligence", "python", "-m", "intelligence.cli", "seed")
     address = "http://" + compose("port", "dashboard", "8000", capture=True).strip()
+    sign_in(address)
+    # The disposable project has a single synthetic owner and demo project.
+    compose("exec","-T","postgres","psql","-v","ON_ERROR_STOP=1","-U","trendstream","-d","trendstream","-c",
+            "UPDATE bi_projects SET workspace_key=(SELECT space FROM ts_members) WHERE workspace_key='local'")
     projects = request(address, "/api/intelligence/projects")
     watchlist = projects[0]["watchlists"][0]
     endpoint = f"/api/intelligence/watchlists/{watchlist['id']}/analytics"
@@ -217,7 +243,7 @@ asyncio.run(main())
         eventually("source-filtered matches", lambda: request(address, endpoint, filtered)["total_mentions"] == 2)
         assert request(address, endpoint, filtered)["posts"][0]["source_url"] == url
     assert request(address, endpoint, query)["total_mentions"] == 8
-    with urlopen(address + "/intelligence", timeout=5) as response:
+    with dashboard_client.open(address + "/intelligence", timeout=5) as response:
         assert b"Competitive intelligence" in response.read()
     if monitoring:
         monitor = Monitoring(compose, eventually, request)

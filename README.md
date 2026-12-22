@@ -4,6 +4,12 @@ TrendStream aggregates Bluesky posts, Hacker News discussions and public GitHub
 activity in PostgreSQL. The live dashboard uses minute aggregates and the
 Intelligence dashboard compares watchlist revisions.
 
+[M13 accounts and workspaces](M13.md) adds sign-in, membership, business
+alerts, scheduled reports, saved research and preferences. Public signup is
+off by default. Sign in before using the analytics API, SSE or dashboard.
+The shared public-source stream feeds every workspace. Projects, watchlists,
+derived intelligence and report history are private to members.
+
 The [M12 Research Assistant](M12.md) investigates a selected watchlist using
 read-only tools and returns findings linked to observations.
 
@@ -22,10 +28,18 @@ environment. Match `POSTGRES_PASSWORD` to any existing PostgreSQL volume.
 ```powershell
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 docker compose up -d --build --wait
+# Once, in an interactive terminal. Choose your own username and password.
+docker compose exec dashboard python -m accounts.admin bootstrap alice
 ```
 
+For recurring intelligence, enable the `intelligence`, `signals` and `scheduler`
+profiles. Use **Inbox & settings** for workspace membership, alerts, schedules,
+saved reports and defaults. See [M13](M13.md) for roles, security settings,
+API examples, test evidence and migration steps. Keep external providers off
+unless authorized. Scheduled reports use deterministic M12 tools.
+
 Open [the dashboard](http://127.0.0.1:8000/) or
-[the API docs](http://127.0.0.1:8000/docs). Compose starts Kafka, PostgreSQL with
+[the API docs](http://127.0.0.1:8000/openapi.json). Compose starts Kafka, PostgreSQL with
 pgvector and Redis. One-shot services create the configured raw and DLQ topics
 and apply the idempotent semantic migration. The default application starts
 the ingestor, Python processor, Parquet archive and dashboard. The ingestor
@@ -129,11 +143,11 @@ PostgreSQL instance.
 ```powershell
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 docker compose up -d --wait postgres redis
-.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
+.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000 --no-access-log --timeout-graceful-shutdown 5
 ```
 
 Open [the dashboard](http://127.0.0.1:8000/) or
-[the API docs](http://127.0.0.1:8000/docs). Start the Milestone 1 ingestor and
+[the API docs](http://127.0.0.1:8000/openapi.json). Start the Milestone 1 ingestor and
 processor to populate the dashboard with incoming activity. An empty window
 shows zero counts and empty states.
 
@@ -190,8 +204,7 @@ sending heartbeats while the dashboard reports delayed data.
 .venv\Scripts\python.exe -B -m unittest discover -s tests -v
 docker compose ps
 curl.exe http://127.0.0.1:8000/health/ready
-curl.exe http://127.0.0.1:8000/api/snapshot?minutes=15
-curl.exe -N http://127.0.0.1:8000/api/events?minutes=15
+# After sign-in, open /api/snapshot?minutes=15 and /api/events?minutes=15 in that browser.
 ```
 
 ## Semantic search and emerging topics
@@ -234,7 +247,7 @@ Run these in separate terminals.
 ```powershell
 .venv\Scripts\python.exe -B -m semantic.worker
 .venv\Scripts\python.exe -B -m semantic.topics
-.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
+.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000 --no-access-log --timeout-graceful-shutdown 5
 ```
 
 ### Embeddings and search
@@ -377,7 +390,7 @@ no additional database migration after the semantic migration.
 .venv\Scripts\python.exe -m pip install --cache-dir data/pip-cache -r requirements.txt
 docker compose up -d --wait kafka postgres redis
 .venv\Scripts\python.exe -B -m semantic.migrate
-.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
+.venv\Scripts\python.exe -B -m uvicorn intelligence.web:app --host 127.0.0.1 --port 8000 --no-access-log --timeout-graceful-shutdown 5
 ```
 
 Use the [semantic worker and topic discovery commands](#semantic-search-and-emerging-topics)
@@ -440,7 +453,7 @@ no tools. Every returned claim must cite one or more selected IDs. Invalid
 output is withheld. Prompt injection resistance is best effort, and valid
 citations require human review for factual support. Social posts reflect a
 sample of what people said. Keep the dashboard bound to loopback in this
-milestone, which has no user authentication or per-user spend controls.
+setup. Authenticated accounts still have no per-user spend controls.
 
 ### RAG evaluation
 
@@ -893,13 +906,11 @@ It uses configured phrases, aliases, context and exclusions. Re-running it prese
 and produces no synthetic analytics. Counts appear only after matching eligible live or
 archived posts. The existing dashboard remains at [Live analytics](http://127.0.0.1:8000/).
 
-To enable editing in the loopback dashboard, set `INTELLIGENCE_LOCAL_MANAGEMENT=1` in the
-local environment and recreate the dashboard service. With Compose the dashboard is
-published only on loopback, and the write routes accept loopback or the Docker private
-bridge gateway. The routes require JSON and reject cross-origin and forwarded requests.
-Keep management disabled on shared deployments and behind reverse proxies. Workspace keys
-scope the schema for future isolation and provide no authentication or authorization. The
-read endpoints also assume trusted access to the loopback dashboard.
+Owners and editors can configure Intelligence after signing in. The old
+local management flag has no effect. Seeded and pre-upgrade projects remain
+unassigned until a trusted administrator [assigns each project](M13.md#legacy-assignment).
+Create projects directly in the dashboard for automatic workspace ownership.
+For CLI backfills of assigned watchlists, include `--space WORKSPACE_ID`.
 
 ### Architecture and revision cutover
 
@@ -981,7 +992,7 @@ and neither live observation nor a local scan guarantees source completeness.
 ### API and metrics
 
 All routes below use the `/api/intelligence` prefix. FastAPI exposes request schemas at
-[OpenAPI docs](http://127.0.0.1:8000/docs).
+[OpenAPI docs](http://127.0.0.1:8000/openapi.json).
 
 | Method and path | Purpose |
 | --- | --- |
@@ -1280,7 +1291,7 @@ synthesis and citation validation. State lives for one request. The nine tools a
 
 ### API
 
-`POST /api/research` requires local JSON requests. Obtain IDs from
+`POST /api/research` requires an editor or owner session and guarded JSON requests. Obtain IDs from
 `GET /api/intelligence/projects` and `GET /api/intelligence/watchlists/{id}`.
 Replace the illustrative IDs, keys and dates with your own selection.
 
@@ -1311,7 +1322,7 @@ prove source truth, representativeness or causation.
 HTTP 200 covers `complete`, `partial`, `insufficient_evidence`,
 `clarification_required` and `provider_unavailable`. Check findings before
 using a fallback. Disabled research or a failed run uses 503, capacity uses
-429, invalid input uses 422 and nonlocal requests are forbidden. Cancel in
+429, invalid input uses 422 and unauthorized origins are forbidden. Cancel in
 the browser to abort the request.
 
 ### Configuration and limits
@@ -1324,7 +1335,7 @@ The optional provider chooses typed actions and ranks opaque citation IDs.
 It receives the question and limited metadata. Retrieved posts, URLs,
 entity names from storage and raw provider output stay out of the exchange.
 Do not paste confidential data into questions. Keep the dashboard on
-loopback. Local guards do not provide authentication or tenant isolation.
+loopback for development. M13 applies session and workspace checks before research.
 
 | Environment variable | Default |
 |---|---:|

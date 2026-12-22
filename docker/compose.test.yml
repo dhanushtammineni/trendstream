@@ -45,6 +45,10 @@ services:
       - "127.0.0.1::8000"
     environment:
       RAG_LLM_BASE_URL: ""
+      AUTH_MODE: local
+      AUTH_ORIGIN: ""
+      PUBLIC_REGISTRATION: "1"
+      RESEARCH_PROVIDER: "0"
       RAG_LLM_MODEL: ""
       RAG_LLM_API_KEY: ""
     volumes:

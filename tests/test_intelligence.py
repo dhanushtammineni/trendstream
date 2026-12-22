@@ -356,7 +356,15 @@ class DatabaseTests(unittest.IsolatedAsyncioTestCase):
                 response = await client.post("/api/intelligence/projects", json={"name": "Blocked"},
                                              headers={"Origin": "https://example.org"})
                 self.assertEqual(response.status_code, 403)
-                response = await client.post("/api/intelligence/projects", json={"name": "Authorized"})
+                from intelligence.scope import Principal, principal
+                # This pre-M13 fixture has no session or audit tables.
+                self.enterContext(patch("dashboard.intelligence_api.authorized",return_value=acquire(3)))
+                self.enterContext(patch("dashboard.intelligence_api.audit"))
+                marker = principal.set(Principal(1,"local","owner"))
+                try:
+                    response = await client.post("/api/intelligence/projects", json={"name": "Authorized"})
+                finally:
+                    principal.reset(marker)
                 self.assertEqual(response.status_code, 201)
             self.assertEqual((await client.post(endpoint, json={**query, "entities": ["unknown"]})).status_code, 422)
             self.assertEqual((await client.post(endpoint, json={**query, "entities": ["openai", "openai"]})).status_code, 422)

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/dashboard.css"><link rel="stylesheet" href="/static/account.css">
+<title>TrendStream · Workspace</title>
+<script src="/static/session.js" defer></script><script src="/static/account.js" defer></script></head>
+<body><header class="topbar"><div class="shell topline"><a class="brand" href="/"><span class="brand-mark">↗</span>TrendStream</a>
+<a class="intelligence-nav" href="/intelligence">Intelligence</a></div></header>
+<main class="shell account">
+<h1>Workspace</h1><p role="status" id="account-status">Loading settings…</p>
+<nav class="jump"><a href="#inbox">Inbox</a><a href="#rules">Alerts & schedules</a><a href="#archive">Reports</a><a href="#profile">Preferences</a><a href="#access">Access</a></nav>
+<section class="card" id="inbox"><h2>Notifications</h2>
+<button id="read-all">Mark all read</button><button id="refresh">Refresh</button><div id="notices"></div>
+<button id="more">Older notifications</button><h3>Recent alert occurrences</h3><div id="occurrences"></div></section>
+<section class="card" id="rules"><h2>Alerts and scheduled reports</h2>
+<p>Choose the watchlist and subject first. Rules use its current revision. For share changes, the other tracked entities form the comparison group.</p>
+<div id="target" class="fields"><label>Project<select id="project"></select></label><label>Watchlist<select id="watchlist"></select></label>
+<label>Subject<select id="subject"></select></label><label>Source<select id="source"></select></label></div>
+<div class="pair">
+<form id="alert"><h3>Business alert</h3>
+<label>Measure<select name="metric">
+<option value="volume">Mentions</option><option value="growth">Mention growth (%)</option>
+<option value="negative">Negative tone (%)</option><option value="deterioration">Net tone deterioration (pp)</option>
+<option value="mention_change">Mention change</option><option value="share_change">Voice change (pp)</option>
+<option value="anomaly">Observed anomaly count</option></select></label>
+<label>Condition<select name="operator"><option value="gt">Above</option><option value="lt">Below</option></select></label>
+<label>Threshold<input type="number" name="threshold" step="any" value="10" required></label>
+<label>Window in hours<input name="hours" type="number" min="1" max="168" value="1" required></label>
+<label>Minimum sample<input name="minimum" type="number" min="0" value="5" required></label>
+<label>Coverage (%)<input name="coverage" type="number" min="1" max="100" value="80" required></label>
+<label>Cooldown in minutes<input name="cooldown" type="number" min="0" value="60" required></label>
+<button type="submit">Create alert</button></form>
+<form id="schedule"><h3>Scheduled report</h3>
+<label>Entities<select id="selected" multiple required></select></label>
+<label>Frequency<select name="cadence"><option value="daily">Daily</option><option value="weekly">Weekly</option></select></label>
+<label>Weekly day<select id="weekday" name="weekday"></select></label>
+<label>Time<input type="time" name="clock" value="09:00" required></label>
+<label>Time zone<input name="timezone" value="UTC" required maxlength="80"></label>
+<button type="submit">Create schedule</button></form></div>
+<h3>Alert rules</h3><div id="alerts"></div><h3>Schedules</h3><div id="schedules"></div>
+<h3>Execution history</h3><div id="runs"></div></section>
+<section class="card" id="archive"><h2>Research history</h2>
+<form id="filters"><label>Project<select id="filter-project"></select></label>
+<label>Status<select id="filter-status"></select></label>
+<label>Since (UTC)<input type="date" id="since"></label><button type="submit">Filter</button></form>
+<div id="reports"></div><button id="older">Older reports</button><div id="detail"></div></section>
+<section class="card" id="profile"><h2>Preferences</h2>
+<p>The active workspace and the project, watchlist and source above become your defaults.</p>
+<form id="preferences"><label>Time range in hours<input name="hours" type="number" min="1" max="2160" required></label>
+<label>Time zone<input name="timezone" maxlength="80" required></label>
+<label><input type="checkbox" name="notifications"> Receive in-app notifications</label>
+<button type="submit">Save defaults</button></form></section>
+<section class="card" id="access"><h2>Access and account</h2>
+<form id="space"><label>New workspace<input name="name" maxlength="120" required></label><button type="submit">Create workspace</button></form>
+<div id="admin"><h3>Workspace members</h3><form id="member"><label>Existing username<input name="login" maxlength="64" required></label>
+<label>Role<select name="role"><option>viewer</option><option>editor</option><option>owner</option></select></label>
+<button type="submit">Add or change access</button></form><div id="members"></div></div>
+<h3>Change password</h3>
+<form id="password" method="post"><label>Current password<input name="current" type="password" autocomplete="current-password" required></label>
+<label>New password<input name="password" type="password" autocomplete="new-password" required minlength="15" maxlength="128"></label>
+<button type="submit">Change and sign out everywhere</button></form></section>
+</main></body></html>

@@ -38,9 +38,12 @@ RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/ml.txt \
 COPY docker/research.txt /tmp/research.txt
 RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/research.txt && pip check
 COPY research research
+COPY docker/accounts.txt /tmp/accounts.txt
+RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/accounts.txt && pip check
+COPY accounts accounts
 COPY --from=app /app /app
 USER trendstream
-CMD ["uvicorn", "intelligence.web:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "15"]
+CMD ["uvicorn", "intelligence.web:app", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "15", "--no-access-log"]
 
 FROM runtime AS dbt
 USER root

@@ -1,5 +1,6 @@
 import asyncio
 import os
+import secrets
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -10,6 +11,11 @@ import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from accounts.identity import router as identity_router
+from accounts.api import router as workspace_router
+from accounts.security import Gate, Policy, HASHER, actor, valid
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from redis.asyncio import Redis
@@ -42,6 +48,9 @@ def positive_setting(name, default):
 @asynccontextmanager
 async def lifespan(app):
     load_dotenv()
+    app.state.policy = Policy.load()
+    app.state.password_slots = asyncio.Semaphore(2)
+    app.state.dummy_hash = await asyncio.to_thread(HASHER.hash, secrets.token_urlsafe(32))
     await asyncio.to_thread(serve)
     windows = tuple(sorted(set(map(int, os.getenv(
         "ANALYTICS_WINDOWS_MINUTES", "15,60,360,1440"
@@ -80,11 +89,29 @@ async def lifespan(app):
 
 app = FastAPI(title="TrendStream Analytics", lifespan=lifespan)
 app.add_middleware(RequestMetrics)
+app.add_middleware(Gate)
+app.include_router(identity_router)
+app.include_router(workspace_router)
 app.include_router(semantic_router)
 app.include_router(rag_router)
 app.include_router(intelligence_router)
 app.include_router(research_router)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_request(request, exc):
+    return JSONResponse({"detail":"Check the submitted fields and bounds."},422)
+
+
+@app.get("/login", include_in_schema=False)
+async def login_page():
+    return FileResponse(STATIC / "login.html")
+
+
+@app.get("/account", include_in_schema=False)
+async def account_page():
+    return FileResponse(STATIC / "account.html")
 
 
 async def service_for(request: Request) -> AnalyticsService:
@@ -226,8 +253,20 @@ async def trend_spikes(data: CurrentSnapshot) -> Spikes:
 @app.get("/api/events", response_class=StreamingResponse, responses={
     200: {"content": {"text/event-stream": {}}},
 })
-async def events(service: Service, window: Window):
-    return StreamingResponse(service.events(window), media_type="text/event-stream", headers={
+async def events(request: Request, service: Service, window: Window):
+    user = actor()
+
+    async def checked():
+        stream = service.events(window)
+        try:
+            async for message in stream:
+                if not await valid(service.pool, request.state.digest, user):
+                    break
+                yield message
+        finally:
+            await stream.aclose()
+
+    return StreamingResponse(checked(), media_type="text/event-stream", headers={
         "Cache-Control": "no-cache, no-transform",
         "X-Accel-Buffering": "no",
     })

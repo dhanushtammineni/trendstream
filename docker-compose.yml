@@ -263,6 +263,20 @@ services:
     restart: on-failure
     stop_signal: SIGINT
 
+  scheduler:
+    <<: *ml
+    profiles: ["scheduler"]
+    command: ["python", "-m", "accounts.worker"]
+    environment:
+      <<: [*database-client, *metrics]
+      ALERT_INTERVAL_SECONDS: ${ALERT_INTERVAL_SECONDS:-300}
+      SCHEDULE_POLL_SECONDS: ${SCHEDULE_POLL_SECONDS:-15}
+      HISTORY_DAYS: ${HISTORY_DAYS:-90}
+      RESEARCH_PROVIDER: "0"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   dashboard:
     <<: *ml
     ports:
@@ -270,7 +284,10 @@ services:
     environment:
       <<: [*database-client, *model-settings, *metrics]
       REDIS_URL: redis://redis:6379/0
-      INTELLIGENCE_LOCAL_MANAGEMENT: ${INTELLIGENCE_LOCAL_MANAGEMENT:-0}
+      AUTH_MODE: ${AUTH_MODE:-local}
+      AUTH_ORIGIN: ${AUTH_ORIGIN:-}
+      PUBLIC_REGISTRATION: ${PUBLIC_REGISTRATION:-0}
+      SESSION_SECONDS: ${SESSION_SECONDS:-28800}
       INTELLIGENCE_DOCKER_BRIDGE: "1"
       ANALYTICS_WINDOWS_MINUTES: ${ANALYTICS_WINDOWS_MINUTES:-15,60,360,1440}
       ANALYTICS_CACHE_TTL_SECONDS: ${ANALYTICS_CACHE_TTL_SECONDS:-10}

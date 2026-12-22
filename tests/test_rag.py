@@ -150,10 +150,13 @@ class ProviderTests(unittest.IsolatedAsyncioTestCase):
 
 class DashboardRAGTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        from accounts.security import Policy
         self.provider = MockProvider()
+        session = AsyncMock(return_value=dict(uid=1,space="fixture",role="owner"))
         for key, value in {
+            "policy": Policy(),
             "rag": RAGService(self.provider, ContextSettings(), 900),
-            "analytics": SimpleNamespace(pool=object()),
+            "analytics": SimpleNamespace(pool=SimpleNamespace(fetchrow=session)),
             "semantic": SimpleNamespace(
                 days=30, model=SimpleNamespace(name="existing", revision="rev", key="key"),
                 embedder=SimpleNamespace(encode=AsyncMock(return_value=[[0.1]])), query_slot=asyncio.Lock(),
@@ -162,7 +165,8 @@ class DashboardRAGTests(unittest.IsolatedAsyncioTestCase):
             previous = getattr(app.state, key, None)
             self.addCleanup(setattr, app.state, key, previous)
             setattr(app.state, key, value)
-        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test")
+        self.client = httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1",
+            cookies={app.state.policy.cookie:"a"*43},headers={"X-TrendStream":"1","Content-Type":"application/json"})
         self.addAsyncCleanup(self.client.aclose)
 
     async def test_expired_search_abstains_before_embedding(self):

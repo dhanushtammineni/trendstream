@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import timedelta
 
 from .matching import Matcher, Post
+from .scope import workspace
 
 LOCK = "SELECT pg_advisory_xact_lock(2140083002)"
 WORKSPACE = "local"
@@ -23,25 +24,25 @@ async def catalog(conn):
         LEFT JOIN LATERAL (SELECT id, effective_at FROM bi_revisions
             WHERE watchlist_id=w.id ORDER BY effective_at DESC LIMIT 1) r ON true
         WHERE p.workspace_key=$1 GROUP BY p.id ORDER BY p.id
-    """, WORKSPACE)
+    """, workspace())
     return [{**row, "watchlists": json.loads(row["watchlists"])} for row in rows]
 
 
 async def create_project(conn, name):
     async with conn.transaction():
         await conn.execute(LOCK)
-        if await conn.fetchval("SELECT count(*) FROM bi_projects") >= 20:
+        if await conn.fetchval("SELECT count(*) FROM bi_projects WHERE workspace_key=$1", workspace()) >= 20:
             raise Conflict("Project limit reached")
         return await conn.fetchval("""
             INSERT INTO bi_projects(workspace_key,name) VALUES($1,$2) RETURNING id
-        """, WORKSPACE, name)
+        """, workspace(), name)
 
 
 async def watchlist_info(conn, watchlist_id):
     return await conn.fetchrow("""
         SELECT w.* FROM bi_watchlists w JOIN bi_projects p ON p.id=w.project_id
         WHERE w.id=$1 AND p.workspace_key=$2
-    """, watchlist_id, WORKSPACE)
+    """, watchlist_id, workspace())
 
 
 async def save_watchlist(conn, payload, *, project_id=None, watchlist_id=None):
@@ -49,10 +50,11 @@ async def save_watchlist(conn, payload, *, project_id=None, watchlist_id=None):
         await conn.execute(LOCK)
         if watchlist_id is None:
             if not await conn.fetchval(
-                "SELECT id FROM bi_projects WHERE id=$1 AND workspace_key=$2", project_id, WORKSPACE
+                "SELECT id FROM bi_projects WHERE id=$1 AND workspace_key=$2", project_id, workspace()
             ):
                 return None
-            if await conn.fetchval("SELECT count(*) FROM bi_watchlists") >= 32:
+            if await conn.fetchval("""SELECT count(*) FROM bi_watchlists w JOIN bi_projects p
+                    ON p.id=w.project_id WHERE p.workspace_key=$1""", workspace()) >= 32:
                 raise Conflict("Watchlist limit reached")
             watchlist_id = await conn.fetchval("""
                 INSERT INTO bi_watchlists(project_id,name) VALUES($1,$2) RETURNING id

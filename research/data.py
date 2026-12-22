@@ -162,6 +162,8 @@ class ResearchData:
 
     async def semantic_posts(self, scope, start, end, limit):
         service, q = self.semantic, scope.query
+        if service is None:  # Scheduled reports do not load a query model.
+            return []
         start = max(start, datetime.now(UTC) - timedelta(days=service.days))
         if start >= end:
             return []

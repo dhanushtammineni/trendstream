@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 
 from .config import Period, Watchlist
 from .matching import COLLECTION, bluesky_post, external_post
-from .store import LOCK, WORKSPACE, BatchWriter, save_watchlist, watchlist_info
+from .store import LOCK, WORKSPACE, BatchWriter, save_watchlist
 from .worker import retention_settings
 
 DEMO = "AI Industry Competitive Intelligence"
@@ -87,13 +87,15 @@ def archive_batches(root, period, max_rows):
                 yield posts, scanned
 
 
-async def backfill(conn, watchlist, revision, period, root, max_rows):
+async def backfill(conn, watchlist, revision, period, root, max_rows, *, space=WORKSPACE):
     if not all(0 < value < 2**63 for value in (watchlist, revision)):
         raise ValueError("Watchlist and revision IDs must be positive 64-bit integers")
     if period.end - period.start > timedelta(days=7) or not 1 <= max_rows <= 1_000_000:
         raise ValueError("Backfill accepts up to seven days and one million scanned rows")
-    if not await watchlist_info(conn, watchlist) or not await conn.fetchval(
-        "SELECT id FROM bi_revisions WHERE id=$1 AND watchlist_id=$2", revision, watchlist
+    if not await conn.fetchval(
+        """SELECT r.id FROM bi_revisions r JOIN bi_watchlists w ON w.id=r.watchlist_id
+           JOIN bi_projects p ON p.id=w.project_id WHERE r.id=$1 AND w.id=$2 AND p.workspace_key=$3""",
+        revision, watchlist, space
     ):
         raise ValueError("Unknown watchlist revision")
     fact_days, _ = retention_settings()
@@ -133,7 +135,7 @@ async def main(args):
             await conn.execute("SELECT pg_advisory_lock_shared(2140083012)")
             period = Period(start=args.start, end=args.end)
             root = Path(os.getenv("ARCHIVE_PATH", "data/raw")).resolve(strict=True)
-            print(f"Scanned rows: {await backfill(conn, args.watchlist, args.revision, period, root, args.max_rows)}")
+            print(f"Scanned rows: {await backfill(conn, args.watchlist, args.revision, period, root, args.max_rows, space=args.space)}")
     finally:
         await conn.close()
 
@@ -143,6 +145,7 @@ if __name__ == "__main__":
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("seed")
     scan = sub.add_parser("backfill")
+    scan.add_argument("--space", default=WORKSPACE)
     scan.add_argument("--watchlist", type=int, required=True)
     scan.add_argument("--revision", type=int, required=True)
     scan.add_argument("--start", type=datetime.fromisoformat, required=True)

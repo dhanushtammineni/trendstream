@@ -10,6 +10,8 @@
 !archive/
 !archive/*.py
 !dashboard/
+!accounts/
+!accounts/*.py
 !dashboard/*.py
 !dashboard/static/
 !dashboard/static/**

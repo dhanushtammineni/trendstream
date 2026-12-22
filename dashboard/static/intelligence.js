@@ -338,5 +338,21 @@
       void report({quiet: true});
     }
   });
-  void run(refresh());
+  async function initial() {
+    if (!window.accountReady) return refresh();
+    const {me,prefs} = await window.accountReady;
+    node("management").hidden = node("research").hidden = me.role === "viewer";
+    node("start").value = localTime(new Date(now.getTime() - prefs.hours * 3600000));
+    const args = new URLSearchParams(location.search);
+    const source = args.get("source");
+    node("source").value = ["all","bluesky","github","hackernews"].includes(source) ? source : prefs.source;
+    const preferred = prefs.space === me.space ? prefs : {};
+    await refresh(args.get("project") || preferred.project_id, args.get("watchlist") || preferred.watchlist_id);
+    const revision=args.get("revision");
+    if (detail?.revisions.some(r=>String(r.id)===revision)) {
+      node("revision").value=revision;
+      await loadRevision();
+    }
+  }
+  void run(initial());
 })();

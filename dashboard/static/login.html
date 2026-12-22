@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/static/dashboard.css"><link rel="stylesheet" href="/static/account.css">
+<title>TrendStream · Sign in</title><script src="/static/login.js" defer></script></head>
+<body class="login"><main class="card"><a class="brand" href="/"><span class="brand-mark">↗</span>TrendStream</a>
+<h1>Sign in</h1><p>Access your watchlists, alerts and research.</p>
+<form id="login-form" method="post" action="/api/auth/login">
+<label>Username<input id="login" autocomplete="username" pattern="[A-Za-z0-9][A-Za-z0-9._-]{2,63}" required maxlength="64"></label>
+<label>Password<input type="password" id="password" autocomplete="current-password" required minlength="15" maxlength="128"></label>
+<small>Use 15–128 characters. Registration requires administrator approval to be enabled.</small>
+<button type="submit" value="login">Sign in</button>
+<button value="register">Register</button></form>
+<p role="status" id="status"></p></main></body></html>
