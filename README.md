@@ -10,6 +10,23 @@ off by default. Sign in before using the analytics API, SSE or dashboard.
 The shared public-source stream feeds every workspace. Projects, watchlists,
 derived intelligence and report history are private to members.
 
+## M14 verification status
+
+The [M14 report](m14/REPORT.md) covers 26 local Kafka-to-PostgreSQL trials
+with 2,496,000 reconciled synthetic events. At 1,000 offered events/s over
+600 seconds, Python sustained 628.9 durable events/s and local Spark 995.0
+including backlog drain. These single-host results do not establish distributed
+cluster capacity. A separate replay of 120,000 reconstructed Bluesky records
+measured 902.2 events/s excluding preparation. Live public intake was outside
+that measurement.
+
+Authenticated loopback p95 met 100 ms on six of six routes at concurrency 1,
+five at 10 and none at 25 or 50. The six cache misses at 50 were recorded
+alongside hits, so miss-only latency is unknown. See the [runbook](M14.md),
+[security review](m14/SECURITY.md) and [manual Azure checklist](m14/AZURE.md).
+Fresh image verification, registry digests and deployment checks remain open.
+The optional Gemini evaluation is awaiting free-quota confirmation and approval.
+
 The [M12 Research Assistant](M12.md) investigates a selected watchlist using
 read-only tools and returns findings linked to observations.
 
@@ -95,6 +112,15 @@ pushes. The application suite uses a synthetic WebSocket feed, Kafka,
 pgvector and Redis. The Spark suite exercises the separate Spark image and
 writer on its own broker and database. Neither suite configures an LLM
 provider. The application suite downloads the pinned public embedding model.
+
+CI requests fresh base pulls and uncached image builds. It checks installed
+versions against each target's manifests, runs pip check and verifies the ML
+CPU runtime without mounting dependency overlays. Trivy reports OS packages
+and language libraries separately, including unfixed high and critical findings.
+Either severity or a scan error blocks delivery. The release job repeats these
+checks on all five publication candidates before the first push and records
+registry digests in the job summary. Integration and publication use separate
+builds. Only the integration images run the full Compose scenarios.
 
 After all checks pass, a push to `main` or a version tag such as `v1.2.3` can
 publish five Linux amd64 images to GHCR. Each is tagged
@@ -349,7 +375,7 @@ isolated in a temporary PostgreSQL table and never appear in live search.
 Query timings are client-measured database round trips for prepared statements.
 The timed runs reuse 12 query vectors and do not include query encoding.
 
-#### Reference run
+#### Historical reference run before M14 remediation
 
 Windows, Python 3.11.9, PyTorch 2.7.1 CPU, PostgreSQL 16.16 and pgvector 0.8.7.
 With two CPU threads and batches of 32, MiniLM embedded 2,048 synthetic posts

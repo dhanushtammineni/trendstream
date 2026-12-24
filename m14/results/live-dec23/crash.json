@@ -1,0 +1,8 @@
+[
+  {
+    "durable_before": 100,
+    "offset_after": 100,
+    "posts_after": 100,
+    "restart_seconds": 9.5
+  }
+]

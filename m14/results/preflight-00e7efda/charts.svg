@@ -1,0 +1,207 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 1620">
+<rect width="100%" height="100%" fill="#f2f5f7"/>
+<text x="20" y="40" font-family="Segoe UI, sans-serif" font-size="27" fill="#173247">TrendStream   /   M14 offline evaluation</text>
+<text x="20" y="68" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">Synthetic fixtures and local process measurements   •   API uses in-memory dependencies</text>
+<rect x="20" y="90" width="480" height="292" rx="9" fill="white"/>
+<text x="38" y="122" font-family="Segoe UI, sans-serif" font-size="18" fill="#173247">Snapshot p95 by concurrent tasks · ms</text>
+<text x="38" y="152.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1 / miss</text>
+<rect x="178" y="141.0" width="3.5775911087135976" height="12" fill="#177b74"/>
+<text x="405" y="152.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">0.78</text>
+<text x="38" y="179.5" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1 / hit</text>
+<rect x="178" y="168.5" width="3.2429259488453126" height="12" fill="#48649c"/>
+<text x="405" y="179.5" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">0.71</text>
+<text x="38" y="207.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">10 / miss</text>
+<rect x="178" y="196.0" width="36.47393377318291" height="12" fill="#177b74"/>
+<text x="405" y="207.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">7.96</text>
+<text x="38" y="234.5" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">10 / hit</text>
+<rect x="178" y="223.5" width="36.567941604488524" height="12" fill="#48649c"/>
+<text x="405" y="234.5" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">7.98</text>
+<text x="38" y="262.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">25 / miss</text>
+<rect x="178" y="251.0" width="93.70031136841452" height="12" fill="#177b74"/>
+<text x="405" y="262.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">20.44</text>
+<text x="38" y="289.5" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">25 / hit</text>
+<rect x="178" y="278.5" width="77.27493157184028" height="12" fill="#48649c"/>
+<text x="405" y="289.5" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">16.86</text>
+<text x="38" y="317.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">50 / miss</text>
+<rect x="178" y="306.0" width="214.0" height="12" fill="#177b74"/>
+<text x="405" y="317.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">46.69</text>
+<text x="38" y="344.5" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">50 / hit</text>
+<rect x="178" y="333.5" width="142.13675155917585" height="12" fill="#48649c"/>
+<text x="405" y="344.5" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">31.01</text>
+<rect x="520" y="90" width="480" height="292" rx="9" fill="white"/>
+<text x="538" y="122" font-family="Segoe UI, sans-serif" font-size="18" fill="#173247">Exact retrieval · 92 answerable queries (%)</text>
+<text x="538" y="152.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">hit@1</text>
+<rect x="678" y="141.0" width="193.06521739130437" height="12" fill="#177b74"/>
+<text x="905" y="152.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">90.22</text>
+<text x="538" y="188.66666666666666" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">recall@1</text>
+<rect x="678" y="177.66666666666666" width="172.13043478260872" height="12" fill="#48649c"/>
+<text x="905" y="188.66666666666666" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">80.43</text>
+<text x="538" y="225.33333333333331" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">hit@5</text>
+<rect x="678" y="214.33333333333331" width="211.67391304347825" height="12" fill="#177b74"/>
+<text x="905" y="225.33333333333331" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">98.91</text>
+<text x="538" y="262.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">recall@5</text>
+<rect x="678" y="251.0" width="210.51086956521743" height="12" fill="#48649c"/>
+<text x="905" y="262.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">98.37</text>
+<text x="538" y="298.66666666666663" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">hit@10</text>
+<rect x="678" y="287.66666666666663" width="214.0" height="12" fill="#177b74"/>
+<text x="905" y="298.66666666666663" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">100.00</text>
+<text x="538" y="335.33333333333337" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">recall@10</text>
+<rect x="678" y="324.33333333333337" width="214.0" height="12" fill="#48649c"/>
+<text x="905" y="335.33333333333337" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">100.00</text>
+<rect x="20" y="400" width="480" height="292" rx="9" fill="white"/>
+<text x="38" y="432" font-family="Segoe UI, sans-serif" font-size="18" fill="#173247">Mean process CPU · % of one core</text>
+<text x="38" y="462.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">research</text>
+<rect x="178" y="451.0" width="108.66541410659056" height="12" fill="#177b74"/>
+<text x="405" y="462.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">30.98</text>
+<text x="38" y="493.42857142857144" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">archive</text>
+<rect x="178" y="482.42857142857144" width="150.43243740948557" height="12" fill="#48649c"/>
+<text x="405" y="493.42857142857144" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">42.88</text>
+<text x="38" y="524.8571428571429" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">sentiment</text>
+<rect x="178" y="513.8571428571429" width="214.0" height="12" fill="#177b74"/>
+<text x="405" y="524.8571428571429" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">61.00</text>
+<text x="38" y="556.2857142857143" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">retrieval</text>
+<rect x="178" y="545.2857142857143" width="187.30927376694257" height="12" fill="#48649c"/>
+<text x="405" y="556.2857142857143" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">53.39</text>
+<text x="38" y="587.7142857142857" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">routes</text>
+<rect x="178" y="576.7142857142857" width="154.85945114373973" height="12" fill="#177b74"/>
+<text x="405" y="587.7142857142857" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">44.14</text>
+<text x="38" y="619.1428571428571" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">api</text>
+<rect x="178" y="608.1428571428571" width="186.05894659590538" height="12" fill="#48649c"/>
+<text x="405" y="619.1428571428571" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">53.04</text>
+<text x="38" y="650.5714285714286" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">schedule</text>
+<rect x="178" y="639.5714285714286" width="153.19951905328222" height="12" fill="#177b74"/>
+<text x="405" y="650.5714285714286" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">43.67</text>
+<rect x="520" y="400" width="480" height="292" rx="9" fill="white"/>
+<text x="538" y="432" font-family="Segoe UI, sans-serif" font-size="18" fill="#173247">Peak process working set · MiB</text>
+<text x="538" y="462.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">research</text>
+<rect x="678" y="451.0" width="21.50428103405556" height="12" fill="#177b74"/>
+<text x="905" y="462.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">85.55</text>
+<text x="538" y="493.42857142857144" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">archive</text>
+<rect x="678" y="482.42857142857144" width="50.61950646514146" height="12" fill="#48649c"/>
+<text x="905" y="493.42857142857144" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">201.37</text>
+<text x="538" y="524.8571428571429" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">sentiment</text>
+<rect x="678" y="513.8571428571429" width="214.0" height="12" fill="#177b74"/>
+<text x="905" y="524.8571428571429" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">851.32</text>
+<text x="538" y="556.2857142857143" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">retrieval</text>
+<rect x="678" y="545.2857142857143" width="110.67831218052841" height="12" fill="#48649c"/>
+<text x="905" y="556.2857142857143" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">440.29</text>
+<text x="538" y="587.7142857142857" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">routes</text>
+<rect x="678" y="576.7142857142857" width="26.61228422762437" height="12" fill="#177b74"/>
+<text x="905" y="587.7142857142857" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">105.87</text>
+<text x="538" y="619.1428571428571" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">api</text>
+<rect x="678" y="608.1428571428571" width="27.09048444970588" height="12" fill="#48649c"/>
+<text x="905" y="619.1428571428571" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">107.77</text>
+<text x="538" y="650.5714285714286" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">schedule</text>
+<rect x="678" y="639.5714285714286" width="10.572447209756904" height="12" fill="#177b74"/>
+<text x="905" y="650.5714285714286" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">42.06</text>
+<rect x="20" y="710" width="480" height="292" rx="9" fill="white"/>
+<text x="38" y="742" font-family="Segoe UI, sans-serif" font-size="18" fill="#173247">Research checks · passed / total</text>
+<text x="38" y="772.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">tool_selection / 53</text>
+<rect x="178" y="761.0" width="69.15853658536585" height="12" fill="#177b74"/>
+<text x="405" y="772.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">53.00</text>
+<text x="38" y="808.6666666666666" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">status / 53</text>
+<rect x="178" y="797.6666666666666" width="69.15853658536585" height="12" fill="#48649c"/>
+<text x="405" y="808.6666666666666" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">53.00</text>
+<text x="38" y="845.3333333333334" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">numbers / 162</text>
+<rect x="178" y="834.3333333333334" width="211.39024390243904" height="12" fill="#177b74"/>
+<text x="405" y="845.3333333333334" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">162.00</text>
+<text x="38" y="882.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">citations / 164</text>
+<rect x="178" y="871.0" width="214.0" height="12" fill="#48649c"/>
+<text x="405" y="882.0" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">164.00</text>
+<text x="38" y="918.6666666666666" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">coverage / 37</text>
+<rect x="178" y="907.6666666666666" width="48.28048780487805" height="12" fill="#177b74"/>
+<text x="405" y="918.6666666666666" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">37.00</text>
+<text x="38" y="955.3333333333334" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">mock_replay / 45</text>
+<rect x="178" y="944.3333333333334" width="58.71951219512195" height="12" fill="#48649c"/>
+<text x="405" y="955.3333333333334" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">45.00</text>
+<text x="540" y="744" font-family="Segoe UI, sans-serif" font-size="19" fill="#173247">Sentiment · predicted class →</text>
+<text x="545" y="830" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">Negative</text>
+<text x="650" y="785" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">Negative</text>
+<rect x="645" y="799" width="94" height="52" fill="#19796f" opacity="0.7723076923076923"/>
+<text x="680" y="830" font-family="Segoe UI, sans-serif" font-size="17" fill="white">45</text>
+<rect x="743" y="799" width="94" height="52" fill="#19796f" opacity="0.09538461538461539"/>
+<text x="778" y="830" font-family="Segoe UI, sans-serif" font-size="17" fill="#173247">1</text>
+<rect x="841" y="799" width="94" height="52" fill="#19796f" opacity="0.14153846153846156"/>
+<text x="876" y="830" font-family="Segoe UI, sans-serif" font-size="17" fill="#173247">4</text>
+<text x="545" y="887" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">Neutral</text>
+<text x="748" y="785" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">Neutral</text>
+<rect x="645" y="856" width="94" height="52" fill="#19796f" opacity="0.08"/>
+<text x="680" y="887" font-family="Segoe UI, sans-serif" font-size="17" fill="#173247">0</text>
+<rect x="743" y="856" width="94" height="52" fill="#19796f" opacity="0.8492307692307692"/>
+<text x="778" y="887" font-family="Segoe UI, sans-serif" font-size="17" fill="white">50</text>
+<rect x="841" y="856" width="94" height="52" fill="#19796f" opacity="0.08"/>
+<text x="876" y="887" font-family="Segoe UI, sans-serif" font-size="17" fill="#173247">0</text>
+<text x="545" y="944" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">Positive</text>
+<text x="846" y="785" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">Positive</text>
+<rect x="645" y="913" width="94" height="52" fill="#19796f" opacity="0.08"/>
+<text x="680" y="944" font-family="Segoe UI, sans-serif" font-size="17" fill="#173247">0</text>
+<rect x="743" y="913" width="94" height="52" fill="#19796f" opacity="0.28"/>
+<text x="778" y="944" font-family="Segoe UI, sans-serif" font-size="17" fill="#173247">13</text>
+<rect x="841" y="913" width="94" height="52" fill="#19796f" opacity="0.6492307692307692"/>
+<text x="876" y="944" font-family="Segoe UI, sans-serif" font-size="17" fill="white">37</text>
+<text x="20" y="1050" font-family="Segoe UI, sans-serif" font-size="22" fill="#173247">Historical M8 only   /   20 s synthetic offers, shared Docker host</text>
+<text x="20" y="1095" font-family="Segoe UI, sans-serif" font-size="19" fill="#173247">Durable events/s</text>
+<text x="20" y="1140" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">100 Python</text>
+<rect x="120" y="1128" width="17.276422764227643" height="14" fill="#177b74"/>
+<text x="262" y="1140" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">100</text>
+<text x="20" y="1189" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">100 Spark</text>
+<rect x="120" y="1177" width="13.078252032520325" height="14" fill="#48649c"/>
+<text x="262" y="1189" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">75.7</text>
+<text x="20" y="1238" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">500 Python</text>
+<rect x="120" y="1226" width="78.48678861788618" height="14" fill="#177b74"/>
+<text x="262" y="1238" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">454.3</text>
+<text x="20" y="1287" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">500 Spark</text>
+<rect x="120" y="1275" width="43.43292682926829" height="14" fill="#48649c"/>
+<text x="262" y="1287" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">251.4</text>
+<text x="20" y="1336" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1000 Python</text>
+<rect x="120" y="1324" width="70.8160569105691" height="14" fill="#177b74"/>
+<text x="262" y="1336" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">409.9</text>
+<text x="20" y="1385" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1000 Spark</text>
+<rect x="120" y="1373" width="136.0" height="14" fill="#48649c"/>
+<text x="262" y="1385" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">787.2</text>
+<text x="353" y="1095" font-family="Segoe UI, sans-serif" font-size="19" fill="#173247">Commit-visible p95 · s</text>
+<text x="353" y="1140" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">100 Python</text>
+<rect x="453" y="1128" width="4.538110291534949" height="14" fill="#177b74"/>
+<text x="595" y="1140" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">0.95</text>
+<text x="353" y="1189" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">100 Spark</text>
+<rect x="453" y="1177" width="52.30769230769231" height="14" fill="#48649c"/>
+<text x="595" y="1189" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">10.95</text>
+<text x="353" y="1238" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">500 Python</text>
+<rect x="453" y="1226" width="17.292588689848966" height="14" fill="#177b74"/>
+<text x="595" y="1238" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">3.62</text>
+<text x="353" y="1287" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">500 Spark</text>
+<rect x="453" y="1275" width="120.76150333684582" height="14" fill="#48649c"/>
+<text x="595" y="1287" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">25.28</text>
+<text x="353" y="1336" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1000 Python</text>
+<rect x="453" y="1324" width="136.0" height="14" fill="#177b74"/>
+<text x="595" y="1336" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">28.47</text>
+<text x="353" y="1385" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1000 Spark</text>
+<rect x="453" y="1373" width="59.3775904460836" height="14" fill="#48649c"/>
+<text x="595" y="1385" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">12.43</text>
+<text x="686" y="1095" font-family="Segoe UI, sans-serif" font-size="19" fill="#173247">Peak backlog · events</text>
+<text x="686" y="1140" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">100 Python</text>
+<rect x="786" y="1128" width="1.3293233082706768" height="14" fill="#177b74"/>
+<text x="928" y="1140" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">130</text>
+<text x="686" y="1189" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">100 Spark</text>
+<rect x="786" y="1177" width="12.16842105263158" height="14" fill="#48649c"/>
+<text x="928" y="1189" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1190</text>
+<text x="686" y="1238" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">500 Python</text>
+<rect x="786" y="1226" width="20.195488721804512" height="14" fill="#177b74"/>
+<text x="928" y="1238" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1975</text>
+<text x="686" y="1287" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">500 Spark</text>
+<rect x="786" y="1275" width="88.9624060150376" height="14" fill="#48649c"/>
+<text x="928" y="1287" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">8700</text>
+<text x="686" y="1336" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1000 Python</text>
+<rect x="786" y="1324" width="119.12781954887218" height="14" fill="#177b74"/>
+<text x="928" y="1336" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">11650</text>
+<text x="686" y="1385" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">1000 Spark</text>
+<rect x="786" y="1373" width="136.0" height="14" fill="#48649c"/>
+<text x="928" y="1385" font-family="Segoe UI, sans-serif" font-size="14" fill="#173247">13300</text>
+<g font-family="Segoe UI, sans-serif" fill="#173247">
+<rect x="20" y="1440" width="980" height="152" rx="10" fill="#fff4dc"/>
+<text x="40" y="1475" font-size="20">M14 live checks blocked · Docker and GitHub access denied</text>
+<text x="40" y="1506" font-size="16">No live measurements. Historical M8 and offline figures above remain unchanged.</text>
+<text x="40" y="1540" font-size="16">External evaluation proposal</text>
+<rect x="260" y="1526" width="275" height="15" fill="#48649c"/>
+<text x="545" y="1540" font-size="16">11 requests prepared</text>
+<text x="545" y="1569" font-size="16">0 requests sent</text></g></svg>

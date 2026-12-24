@@ -260,6 +260,7 @@ def main():
     parser.add_argument("--spark", action="store_true")
     parser.add_argument("--monitoring", action="store_true")
     parser.add_argument("--intelligence", action="store_true")
+    parser.add_argument("--fresh", action="store_true", help="Pull bases and rebuild without layer reuse")
     args = parser.parse_args()
     data = ROOT / "data"
     data.mkdir(exist_ok=True)
@@ -306,7 +307,7 @@ def main():
     try:
         compose("--profile", "*", "config", "--quiet")
         compose("run", "--rm", "--no-deps", "fixture-storage")
-        compose("build", *services)
+        compose("build", *(["--pull", "--no-cache"] if args.fresh else []), *services)
         config = json.loads(compose("--profile", "*", "config", "--format", "json", capture=True))
         images = [config["services"][name]["image"] for name in services]
         subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoTags 0}} {{.Size}} bytes",

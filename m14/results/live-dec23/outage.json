@@ -1,0 +1,14 @@
+[
+  {
+    "service": "redis",
+    "verified_seconds": 1.0310000000026776
+  },
+  {
+    "service": "postgres",
+    "verified_seconds": 1.389999999999418
+  },
+  {
+    "service": "kafka",
+    "verified_seconds": 12.813000000009197
+  }
+]

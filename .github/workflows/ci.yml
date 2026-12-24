@@ -50,6 +50,8 @@ jobs:
         run: |
           sh tests/test_spark_connector.sh
           bash tests/test_push_image.sh
+          python -B -m m14.reconcile
+          python -B -m m14.check_stream
           python -m compileall -q telemetry.py accounts archive dashboard evaluation ingestor intelligence processor rag research semantic spark_streaming tests
           node --check dashboard/static/session.js
           node --check dashboard/static/account.js
@@ -81,7 +83,7 @@ jobs:
 
   integration:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -107,16 +109,24 @@ jobs:
           SMOKE_ARGS: ${{ matrix.args }}
         run: |
           if [[ "$SMOKE_ARGS" == "--spark" ]]; then
-            BUILDX_BUILDER="${{ steps.connector.outputs.builder }}" python -B tests/compose_smoke.py --spark --intelligence
+            BUILDX_BUILDER="${{ steps.connector.outputs.builder }}" python -B tests/compose_smoke.py --fresh --spark --intelligence
           else
-            python -B tests/compose_smoke.py --intelligence
+            python -B tests/compose_smoke.py --fresh --intelligence
+          fi
+      - name: Verify and scan integration images
+        run: |
+          if [[ "${{ matrix.suite }}" == "spark" ]]; then
+            python docker/verify_images.py spark=trendstream-spark:3.5.8
+          else
+            python docker/verify_images.py app=trendstream-app:local archive=trendstream-archive:local \
+              ml=trendstream-ml:local dbt=trendstream-dbt:local
           fi
 
   publish:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     needs: [tests, integration]
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
     permissions:
       contents: read
       packages: write
@@ -142,7 +152,9 @@ jobs:
             fi
             tags+=("$GITHUB_REF_NAME")
           fi
-          for target in app archive ml dbt spark; do
+          targets=(app archive ml dbt spark)
+          candidates=()
+          for target in "${targets[@]}"; do
             build_options=(--target "$target")
             if [[ "$target" == "spark" ]]; then
               build_options=(--builder "${{ steps.connector.outputs.builder }}" --load -f spark_streaming/Dockerfile)
@@ -151,10 +163,18 @@ jobs:
             for tag in "${tags[@]}"; do
               build_options+=(-t "$image:$tag")
             done
-            docker build --platform linux/amd64 "${build_options[@]}" \
+            docker build --pull --no-cache --platform linux/amd64 "${build_options[@]}" \
               --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
               --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+            candidates+=("$target=$image:${tags[0]}")
+          done
+          python3 docker/verify_images.py "${candidates[@]}" || exit "$?"
+          for target in "${targets[@]}"; do
+            image="$namespace-$target"
             for tag in "${tags[@]}"; do
               timeout -k 10s 13m bash docker/push-image.sh "$image:$tag" || exit "$?"
+              digest=$(docker buildx imagetools inspect "$image:$tag" | awk '$1 == "Digest:" {print $2}')
+              [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+              printf '%s:%s %s\n' "$image" "$tag" "$digest" >> "$GITHUB_STEP_SUMMARY"
             done
           done

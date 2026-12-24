@@ -1,0 +1,71 @@
+{
+  "source": "Handwritten synthetic Bluesky-style posts and relevance judgments",
+  "data_kind": "synthetic, isolated PostgreSQL temporary table",
+  "platform": "Windows-10-10.0.22631-SP0",
+  "python": "3.11.9",
+  "postgres": "16.16 (Debian 16.16-1.pgdg13+1)",
+  "pgvector": "0.8.7",
+  "model": "sentence-transformers/all-MiniLM-L6-v2",
+  "revision": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+  "batch_size": 32,
+  "cpu_threads": 2,
+  "max_tokens": 128,
+  "synthetic_posts": 2048,
+  "labelled_posts": 24,
+  "labelled_queries": 12,
+  "top_k": 10,
+  "model_warmup_seconds": 9.78798100000131,
+  "embedding_seconds": 12.381709199995385,
+  "embeddings_per_second": 165.405273772765,
+  "exact_labelled_retrieval": {
+    "1": {
+      "hit_at_k": 0.9166666666666666,
+      "mrr_at_k": 0.9166666666666666
+    },
+    "5": {
+      "hit_at_k": 1,
+      "mrr_at_k": 0.9444444444444444
+    },
+    "10": {
+      "hit_at_k": 1,
+      "mrr_at_k": 0.9444444444444444
+    }
+  },
+  "hnsw_index_bytes": 4251648,
+  "hnsw_build_seconds": 0.298932200006675,
+  "retrieval_by_time_window_hours": {
+    "24": {
+      "queries": 48,
+      "exact": {
+        "p50_ms": 3.6270499986130744,
+        "p95_ms": 4.42072000078042
+      },
+      "hnsw": {
+        "p50_ms": 1.8209499976364896,
+        "p95_ms": 2.0702250010799617
+      },
+      "hnsw_overlap_recall_at_k": 1.0,
+      "hnsw_underfilled_queries": 0
+    },
+    "1": {
+      "queries": 48,
+      "exact": {
+        "p50_ms": 1.2845499950344674,
+        "p95_ms": 2.0460799998545554
+      },
+      "hnsw": {
+        "p50_ms": 2.252550002594944,
+        "p95_ms": 2.668370004539611
+      },
+      "hnsw_overlap_recall_at_k": 0.975,
+      "hnsw_underfilled_queries": 0
+    }
+  },
+  "clustering": {
+    "samples": 2000,
+    "seconds": 1.936615200000233,
+    "topics": 56,
+    "noise": 30,
+    "status": "complete"
+  }
+}

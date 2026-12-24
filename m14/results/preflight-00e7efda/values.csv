@@ -1,0 +1,66 @@
+panel,series,value
+Snapshot p95 by concurrent tasks · ms,1 / miss,0.7805350054695736
+Snapshot p95 by concurrent tasks · ms,1 / hit,0.7075199893733952
+Snapshot p95 by concurrent tasks · ms,10 / miss,7.957639996311626
+Snapshot p95 by concurrent tasks · ms,10 / hit,7.978149998962181
+Snapshot p95 by concurrent tasks · ms,25 / miss,20.442909998382675
+Snapshot p95 by concurrent tasks · ms,25 / hit,16.859330008446705
+Snapshot p95 by concurrent tasks · ms,50 / miss,46.689095006877324
+Snapshot p95 by concurrent tasks · ms,50 / hit,31.010449988389155
+Exact retrieval · 92 answerable queries (%),hit@1,90.21739130434783
+Exact retrieval · 92 answerable queries (%),recall@1,80.43478260869566
+Exact retrieval · 92 answerable queries (%),hit@5,98.91304347826086
+Exact retrieval · 92 answerable queries (%),recall@5,98.36956521739131
+Exact retrieval · 92 answerable queries (%),hit@10,100
+Exact retrieval · 92 answerable queries (%),recall@10,100.0
+Mean process CPU · % of one core,research,30.975231114843087
+Mean process CPU · % of one core,archive,42.88098061594165
+Mean process CPU · % of one core,sentiment,61.00100490183831
+Mean process CPU · % of one core,retrieval,53.39277536082727
+Mean process CPU · % of one core,routes,44.14290718838905
+Mean process CPU · % of one core,api,53.0363678192883
+Mean process CPU · % of one core,schedule,43.66974118097448
+Peak process working set · MiB,research,85.546875
+Peak process working set · MiB,archive,201.37109375
+Peak process working set · MiB,sentiment,851.3203125
+Peak process working set · MiB,retrieval,440.29296875
+Peak process working set · MiB,routes,105.8671875
+Peak process working set · MiB,api,107.76953125
+Peak process working set · MiB,schedule,42.05859375
+Research checks · passed / total,tool_selection / 53,53
+Research checks · passed / total,status / 53,53
+Research checks · passed / total,numbers / 162,162
+Research checks · passed / total,citations / 164,164
+Research checks · passed / total,coverage / 37,37
+Research checks · passed / total,mock_replay / 45,45
+True Negative,Predicted Negative,45
+True Negative,Predicted Neutral,1
+True Negative,Predicted Positive,4
+True Neutral,Predicted Negative,0
+True Neutral,Predicted Neutral,50
+True Neutral,Predicted Positive,0
+True Positive,Predicted Negative,0
+True Positive,Predicted Neutral,13
+True Positive,Predicted Positive,37
+M8 Durable events/s,100 Python,100
+M8 Durable events/s,100 Spark,75.7
+M8 Durable events/s,500 Python,454.3
+M8 Durable events/s,500 Spark,251.4
+M8 Durable events/s,1000 Python,409.9
+M8 Durable events/s,1000 Spark,787.2
+M8 Commit-visible p95 · s,100 Python,0.95
+M8 Commit-visible p95 · s,100 Spark,10.95
+M8 Commit-visible p95 · s,500 Python,3.62
+M8 Commit-visible p95 · s,500 Spark,25.28
+M8 Commit-visible p95 · s,1000 Python,28.47
+M8 Commit-visible p95 · s,1000 Spark,12.43
+M8 Peak backlog · events,100 Python,130
+M8 Peak backlog · events,100 Spark,1190
+M8 Peak backlog · events,500 Python,1975
+M8 Peak backlog · events,500 Spark,8700
+M8 Peak backlog · events,1000 Python,11650
+M8 Peak backlog · events,1000 Spark,13300
+Preflight free bytes,C:/,11496914944
+Preflight free bytes,K:/,90497855488
+Proposed external requests,Unsent,11
+Actual external requests,Sent,0

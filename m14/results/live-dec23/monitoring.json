@@ -1,0 +1,30 @@
+{
+  "dashboards": 5,
+  "panels": 64,
+  "healthy": [
+    "grafana",
+    "kafka-exporter",
+    "postgres-exporter",
+    "processor",
+    "prometheus",
+    "redis-exporter"
+  ],
+  "metrics": {
+    "trendstream_processor_events_total{outcome=\"processed\"}": [
+      40.0
+    ],
+    "pg_up": [
+      1.0
+    ],
+    "redis_up": [
+      1.0
+    ],
+    "kafka_brokers": [
+      1.0
+    ],
+    "kafka_consumergroup_lag": [
+      0.0
+    ]
+  },
+  "ledger": 40
+}

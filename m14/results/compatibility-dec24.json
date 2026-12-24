@@ -1,0 +1,548 @@
+{
+  "before24": {
+    "retrieval": {
+      "model": "40a440bc49d24576e19c9756186fb260d85b27bae7c3677dfacd58ee4379f3ed",
+      "docs": 54,
+      "queries": 102,
+      "answerable": 92,
+      "mrr": 0.947463768115942,
+      "scores": {
+        "1": {
+          "hit": 0.9021739130434783,
+          "precision": 0.9021739130434783,
+          "recall": 0.8043478260869565
+        },
+        "5": {
+          "hit": 0.9891304347826086,
+          "precision": 0.2347826086956522,
+          "recall": 0.9836956521739131
+        },
+        "10": {
+          "hit": 1,
+          "precision": 0.11956521739130435,
+          "recall": 1.0
+        }
+      },
+      "warm_s": 10.66846610000357,
+      "measured_s": 0.8584208999818657,
+      "embedding_ms": {
+        "p50": 8.176549992640503,
+        "p95": 9.6573799935868,
+        "p99": 10.203932995500509
+      }
+    },
+    "sentiment": {
+      "profile": "cardiffnlp/twitter-roberta-base-sentiment-latest@3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7:en128-v1",
+      "n": 150,
+      "warm_s": 0.11879340000450611,
+      "confusion": [
+        [
+          45,
+          1,
+          4,
+          0
+        ],
+        [
+          0,
+          50,
+          0,
+          0
+        ],
+        [
+          0,
+          13,
+          37,
+          0
+        ]
+      ],
+      "accuracy": 0.88,
+      "classes": {
+        "negative": [
+          1.0,
+          0.9,
+          0.9473684210526316
+        ],
+        "neutral": [
+          0.78125,
+          1.0,
+          0.8771929824561403
+        ],
+        "positive": [
+          0.9024390243902439,
+          0.74,
+          0.8131868131868132
+        ]
+      },
+      "macro": [
+        0.8945630081300813,
+        0.8799999999999999,
+        0.879249405565195
+      ],
+      "batch10_ms": {
+        "p50": 127.35860000248067,
+        "p95": 189.7653299936792,
+        "p99": 192.89578598632943
+      },
+      "measured_s": 2.0203451999404933,
+      "per_second": 74.2447379806273,
+      "unavailable": 0,
+      "unsupported": [
+        "unsupported",
+        "unsupported"
+      ]
+    },
+    "research": {
+      "tool_selection": [
+        53,
+        53
+      ],
+      "arguments": [
+        53,
+        53
+      ],
+      "status": [
+        53,
+        53
+      ],
+      "abstention": [
+        53,
+        53
+      ],
+      "completed": [
+        41,
+        53
+      ],
+      "citations": [
+        164,
+        164
+      ],
+      "coverage": [
+        37,
+        37
+      ],
+      "numbers": [
+        162,
+        162
+      ],
+      "mock_replay": [
+        45,
+        45
+      ],
+      "median_ms": 15,
+      "tool_calls": 199,
+      "iterations": 50
+    }
+  },
+  "final213": {
+    "retrieval": {
+      "model": "40a440bc49d24576e19c9756186fb260d85b27bae7c3677dfacd58ee4379f3ed",
+      "docs": 54,
+      "queries": 102,
+      "answerable": 92,
+      "mrr": 0.947463768115942,
+      "scores": {
+        "1": {
+          "hit": 0.9021739130434783,
+          "precision": 0.9021739130434783,
+          "recall": 0.8043478260869565
+        },
+        "5": {
+          "hit": 0.9891304347826086,
+          "precision": 0.2347826086956522,
+          "recall": 0.9836956521739131
+        },
+        "10": {
+          "hit": 1,
+          "precision": 0.11956521739130435,
+          "recall": 1.0
+        }
+      },
+      "warm_s": 29.810405800002627,
+      "measured_s": 10.055300300009549,
+      "embedding_ms": {
+        "p50": 26.41085001232568,
+        "p95": 431.41360499721486,
+        "p99": 777.8717839988524
+      }
+    },
+    "sentiment": {
+      "profile": "cardiffnlp/twitter-roberta-base-sentiment-latest@3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7:en128-v1",
+      "n": 150,
+      "warm_s": 0.20758630000636913,
+      "confusion": [
+        [
+          45,
+          1,
+          4,
+          0
+        ],
+        [
+          0,
+          50,
+          0,
+          0
+        ],
+        [
+          0,
+          13,
+          37,
+          0
+        ]
+      ],
+      "accuracy": 0.88,
+      "classes": {
+        "negative": [
+          1.0,
+          0.9,
+          0.9473684210526316
+        ],
+        "neutral": [
+          0.78125,
+          1.0,
+          0.8771929824561403
+        ],
+        "positive": [
+          0.9024390243902439,
+          0.74,
+          0.8131868131868132
+        ]
+      },
+      "macro": [
+        0.8945630081300813,
+        0.8799999999999999,
+        0.879249405565195
+      ],
+      "batch10_ms": {
+        "p50": 180.79089999082498,
+        "p95": 202.47530998603904,
+        "p99": 211.283381988178
+      },
+      "measured_s": 2.6414692999678664,
+      "per_second": 56.786577077320096,
+      "unavailable": 0,
+      "unsupported": [
+        "unsupported",
+        "unsupported"
+      ]
+    },
+    "research": {
+      "tool_selection": [
+        53,
+        53
+      ],
+      "arguments": [
+        53,
+        53
+      ],
+      "status": [
+        53,
+        53
+      ],
+      "abstention": [
+        53,
+        53
+      ],
+      "completed": [
+        41,
+        53
+      ],
+      "citations": [
+        164,
+        164
+      ],
+      "coverage": [
+        37,
+        37
+      ],
+      "numbers": [
+        162,
+        162
+      ],
+      "mock_replay": [
+        45,
+        45
+      ],
+      "median_ms": 15,
+      "tool_calls": 199,
+      "iterations": 50
+    }
+  },
+  "release24": {
+    "retrieval": {
+      "model": "40a440bc49d24576e19c9756186fb260d85b27bae7c3677dfacd58ee4379f3ed",
+      "docs": 54,
+      "queries": 102,
+      "answerable": 92,
+      "mrr": 0.947463768115942,
+      "scores": {
+        "1": {
+          "hit": 0.9021739130434783,
+          "precision": 0.9021739130434783,
+          "recall": 0.8043478260869565
+        },
+        "5": {
+          "hit": 0.9891304347826086,
+          "precision": 0.2347826086956522,
+          "recall": 0.9836956521739131
+        },
+        "10": {
+          "hit": 1,
+          "precision": 0.11956521739130435,
+          "recall": 1.0
+        }
+      },
+      "warm_s": 19.545772599987686,
+      "measured_s": 1.488455899991095,
+      "embedding_ms": {
+        "p50": 12.578299996675923,
+        "p95": 21.0733199986862,
+        "p99": 24.301589001843237
+      }
+    },
+    "sentiment": {
+      "profile": "cardiffnlp/twitter-roberta-base-sentiment-latest@3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7:en128-v1",
+      "n": 150,
+      "warm_s": 0.19412970001576468,
+      "confusion": [
+        [
+          45,
+          1,
+          4,
+          0
+        ],
+        [
+          0,
+          50,
+          0,
+          0
+        ],
+        [
+          0,
+          13,
+          37,
+          0
+        ]
+      ],
+      "accuracy": 0.88,
+      "classes": {
+        "negative": [
+          1.0,
+          0.9,
+          0.9473684210526316
+        ],
+        "neutral": [
+          0.78125,
+          1.0,
+          0.8771929824561403
+        ],
+        "positive": [
+          0.9024390243902439,
+          0.74,
+          0.8131868131868132
+        ]
+      },
+      "macro": [
+        0.8945630081300813,
+        0.8799999999999999,
+        0.879249405565195
+      ],
+      "batch10_ms": {
+        "p50": 325.61219998751767,
+        "p95": 462.33232000377006,
+        "p99": 569.7495039924978
+      },
+      "measured_s": 4.833976599940797,
+      "per_second": 31.03035294002811,
+      "unavailable": 0,
+      "unsupported": [
+        "unsupported",
+        "unsupported"
+      ]
+    },
+    "research": {
+      "tool_selection": [
+        53,
+        53
+      ],
+      "arguments": [
+        53,
+        53
+      ],
+      "status": [
+        53,
+        53
+      ],
+      "abstention": [
+        53,
+        53
+      ],
+      "completed": [
+        41,
+        53
+      ],
+      "citations": [
+        164,
+        164
+      ],
+      "coverage": [
+        37,
+        37
+      ],
+      "numbers": [
+        162,
+        162
+      ],
+      "mock_replay": [
+        45,
+        45
+      ],
+      "median_ms": 16,
+      "tool_calls": 199,
+      "iterations": 50
+    },
+    "comparison": {
+      "max_abs": 1.1920928955078125e-07,
+      "min_dot": 0.9999998211860657,
+      "rankings_changed": 0
+    }
+  },
+  "quiet24": {
+    "retrieval": {
+      "model": "40a440bc49d24576e19c9756186fb260d85b27bae7c3677dfacd58ee4379f3ed",
+      "docs": 54,
+      "queries": 102,
+      "answerable": 92,
+      "mrr": 0.947463768115942,
+      "scores": {
+        "1": {
+          "hit": 0.9021739130434783,
+          "precision": 0.9021739130434783,
+          "recall": 0.8043478260869565
+        },
+        "5": {
+          "hit": 0.9891304347826086,
+          "precision": 0.2347826086956522,
+          "recall": 0.9836956521739131
+        },
+        "10": {
+          "hit": 1,
+          "precision": 0.11956521739130435,
+          "recall": 1.0
+        }
+      },
+      "warm_s": 11.836004200013122,
+      "measured_s": 1.3025788000086322,
+      "embedding_ms": {
+        "p50": 12.65054999385029,
+        "p95": 15.871805025381034,
+        "p99": 19.055578993284136
+      }
+    },
+    "sentiment": {
+      "profile": "cardiffnlp/twitter-roberta-base-sentiment-latest@3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7:en128-v1",
+      "n": 150,
+      "warm_s": 0.1176617999735754,
+      "confusion": [
+        [
+          45,
+          1,
+          4,
+          0
+        ],
+        [
+          0,
+          50,
+          0,
+          0
+        ],
+        [
+          0,
+          13,
+          37,
+          0
+        ]
+      ],
+      "accuracy": 0.88,
+      "classes": {
+        "negative": [
+          1.0,
+          0.9,
+          0.9473684210526316
+        ],
+        "neutral": [
+          0.78125,
+          1.0,
+          0.8771929824561403
+        ],
+        "positive": [
+          0.9024390243902439,
+          0.74,
+          0.8131868131868132
+        ]
+      },
+      "macro": [
+        0.8945630081300813,
+        0.8799999999999999,
+        0.879249405565195
+      ],
+      "batch10_ms": {
+        "p50": 126.09470001189038,
+        "p95": 141.32796000340022,
+        "p99": 145.53591200266965
+      },
+      "measured_s": 1.8952630001294892,
+      "per_second": 79.14468862092048,
+      "unavailable": 0,
+      "unsupported": [
+        "unsupported",
+        "unsupported"
+      ]
+    },
+    "research": {
+      "tool_selection": [
+        53,
+        53
+      ],
+      "arguments": [
+        53,
+        53
+      ],
+      "status": [
+        53,
+        53
+      ],
+      "abstention": [
+        53,
+        53
+      ],
+      "completed": [
+        41,
+        53
+      ],
+      "citations": [
+        164,
+        164
+      ],
+      "coverage": [
+        37,
+        37
+      ],
+      "numbers": [
+        162,
+        162
+      ],
+      "mock_replay": [
+        45,
+        45
+      ],
+      "median_ms": 15,
+      "tool_calls": 199,
+      "iterations": 50
+    },
+    "comparison": {
+      "max_abs": 1.1920928955078125e-07,
+      "min_dot": 0.9999998211860657,
+      "rankings_changed": 0
+    }
+  }
+}

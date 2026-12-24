@@ -1,0 +1,1073 @@
+[
+  {
+    "package": "websockets",
+    "version": "15.0.1",
+    "files": [
+      "requirements.txt",
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "aiokafka",
+    "version": "0.12.0",
+    "files": [
+      "requirements.txt",
+      "spark_streaming\\requirements.txt",
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "python-dotenv",
+    "version": "1.2.4",
+    "files": [
+      "requirements.txt",
+      "spark_streaming\\requirements.txt",
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "asyncpg",
+    "version": "0.30.0",
+    "files": [
+      "requirements.txt",
+      "spark_streaming\\requirements.txt",
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pyarrow",
+    "version": "26.0.1",
+    "files": [
+      "requirements.txt",
+      "docker\\archive.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "fastapi",
+    "version": "0.165.2",
+    "files": [
+      "requirements.txt",
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pydantic",
+    "version": "2.14.4",
+    "files": [
+      "requirements.txt",
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "redis",
+    "version": "8.2.0",
+    "files": [
+      "requirements.txt",
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "uvicorn",
+    "version": "0.56.0",
+    "files": [
+      "requirements.txt",
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "torch",
+    "version": "2.10.0",
+    "files": [
+      "requirements.txt"
+    ],
+    "ids": [
+      "GHSA-rrmf-rvhw-rf47",
+      "PYSEC-2026-139"
+    ]
+  },
+  {
+    "package": "sentence-transformers",
+    "version": "5.6.0",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "transformers",
+    "version": "5.25.0",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "filelock",
+    "version": "4.3.0",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "huggingface-hub",
+    "version": "2.4.0",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "tokenizers",
+    "version": "0.23.3",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "kernels",
+    "version": "0.19.1",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "scikit-learn",
+    "version": "1.7.2",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "numpy",
+    "version": "2.3.5",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "scipy",
+    "version": "1.16.3",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "threadpoolctl",
+    "version": "3.6.0",
+    "files": [
+      "requirements.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "httpx",
+    "version": "0.28.1",
+    "files": [
+      "requirements.txt",
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "prometheus-client",
+    "version": "0.22.1",
+    "files": [
+      "requirements.txt",
+      "spark_streaming\\requirements.txt",
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pyspark",
+    "version": "3.5.8",
+    "files": [
+      "spark_streaming\\requirements.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "psycopg",
+    "version": "3.2.13",
+    "files": [
+      "spark_streaming\\requirements.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "psutil",
+    "version": "7.2.2",
+    "files": [
+      "spark_streaming\\requirements.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "argon2-cffi",
+    "version": "25.1.0",
+    "files": [
+      "docker\\accounts.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "argon2-cffi-bindings",
+    "version": "26.2.0",
+    "files": [
+      "docker\\accounts.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "cffi",
+    "version": "2.1.1",
+    "files": [
+      "docker\\accounts.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pycparser",
+    "version": "3.12",
+    "files": [
+      "docker\\accounts.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "tzdata",
+    "version": "2026.6",
+    "files": [
+      "docker\\accounts.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "annotated-doc",
+    "version": "0.0.7",
+    "files": [
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "annotated-types",
+    "version": "0.8.0",
+    "files": [
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "anyio",
+    "version": "4.16.0",
+    "files": [
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "async-timeout",
+    "version": "5.0.1",
+    "files": [
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "certifi",
+    "version": "2026.11.20",
+    "files": [
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "click",
+    "version": "8.5.1",
+    "files": [
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "h11",
+    "version": "0.16.0",
+    "files": [
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "httpcore",
+    "version": "1.0.9",
+    "files": [
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "idna",
+    "version": "3.21",
+    "files": [
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "opentelemetry-api",
+    "version": "1.46.1",
+    "files": [
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "packaging",
+    "version": "26.4",
+    "files": [
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pydantic-core",
+    "version": "2.50.5",
+    "files": [
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "starlette",
+    "version": "1.10.0",
+    "files": [
+      "docker\\app.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "typing-extensions",
+    "version": "4.16.0",
+    "files": [
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "typing-inspection",
+    "version": "0.4.5",
+    "files": [
+      "docker\\app.txt",
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "agate",
+    "version": "1.9.1",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "attrs",
+    "version": "26.1.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "babel",
+    "version": "2.19.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "charset-normalizer",
+    "version": "3.5.3",
+    "files": [
+      "docker\\dbt.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "colorama",
+    "version": "0.4.6",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "daff",
+    "version": "1.4.2",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "dbt-adapters",
+    "version": "1.25.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "dbt-common",
+    "version": "1.39.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "dbt-core",
+    "version": "1.11.17",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "dbt-duckdb",
+    "version": "1.9.6",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "dbt-extractor",
+    "version": "0.6.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "dbt-protos",
+    "version": "1.0.615",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "dbt-semantic-interfaces",
+    "version": "0.9.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "deepdiff",
+    "version": "8.6.2",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "duckdb",
+    "version": "2.0.1",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "importlib-metadata",
+    "version": "8.9.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "isodate",
+    "version": "0.7.2",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "jinja2",
+    "version": "3.1.6",
+    "files": [
+      "docker\\dbt.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "jsonschema",
+    "version": "4.26.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "jsonschema-specifications",
+    "version": "2025.9.1",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "leather",
+    "version": "0.4.1",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "markupsafe",
+    "version": "3.0.4",
+    "files": [
+      "docker\\dbt.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "mashumaro",
+    "version": "3.14",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "more-itertools",
+    "version": "10.8.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "msgpack",
+    "version": "1.2.4",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "networkx",
+    "version": "3.6.1",
+    "files": [
+      "docker\\dbt.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "orderly-set",
+    "version": "5.5.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "parsedatetime",
+    "version": "2.6",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pathspec",
+    "version": "0.12.1",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "protobuf",
+    "version": "6.33.6",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "python-dateutil",
+    "version": "2.9.0.post0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "python-slugify",
+    "version": "9.2.1",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pytimeparse",
+    "version": "1.1.10",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pytz",
+    "version": "2026.6",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pyyaml",
+    "version": "6.0.4",
+    "files": [
+      "docker\\dbt.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "referencing",
+    "version": "0.37.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "requests",
+    "version": "2.34.2",
+    "files": [
+      "docker\\dbt.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "rpds-py",
+    "version": "2026.9.1",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "six",
+    "version": "1.17.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "snowplow-tracker",
+    "version": "1.1.0",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "sqlparse",
+    "version": "0.6.1",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "text-unidecode",
+    "version": "1.3",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "urllib3",
+    "version": "2.8.0",
+    "files": [
+      "docker\\dbt.txt",
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "zipp",
+    "version": "4.1.2",
+    "files": [
+      "docker\\dbt.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "cloudpickle",
+    "version": "3.1.3",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "fsspec",
+    "version": "2026.9.0",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "hf-xet",
+    "version": "1.8.2",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "joblib",
+    "version": "1.6.0",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "markdown-it-py",
+    "version": "4.4.0",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "mdurl",
+    "version": "0.1.2",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "mpmath",
+    "version": "1.3.0",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "pillow",
+    "version": "13.0.0",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": [
+      "GHSA-rr9w-vmjp-9cg9"
+    ]
+  },
+  {
+    "package": "pygments",
+    "version": "2.21.1",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "regex",
+    "version": "2026.12.6",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "rich",
+    "version": "15.0.0",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "safetensors",
+    "version": "0.8.0",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "shellingham",
+    "version": "1.5.4",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "sympy",
+    "version": "1.14.0",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "tomlkit",
+    "version": "0.15.3",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "tqdm",
+    "version": "4.70.1",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "typer",
+    "version": "0.29.5",
+    "files": [
+      "docker\\ml.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "langchain",
+    "version": "1.7.1",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "langgraph",
+    "version": "1.3.5",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "langchain-core",
+    "version": "1.9.6",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "langgraph-checkpoint",
+    "version": "4.4.1",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "langgraph-prebuilt",
+    "version": "1.2.0",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "langgraph-sdk",
+    "version": "0.4.17",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "langsmith",
+    "version": "0.18.2",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "distro",
+    "version": "1.9.0",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "httpx2",
+    "version": "2.18.1",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "httpcore2",
+    "version": "2.18.1",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "uuid-utils",
+    "version": "1.3.0",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "jsonpatch",
+    "version": "1.49",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "jsonpointer",
+    "version": "3.12",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "langchain-protocol",
+    "version": "0.0.22",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "meteorjson",
+    "version": "3.13.0",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "ormsgpack",
+    "version": "1.13.1",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "requests-toolbelt",
+    "version": "1.0.0",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "tenacity",
+    "version": "9.2.1",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "truststore",
+    "version": "0.10.5",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "xxhash",
+    "version": "4.1.0",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "zstandard",
+    "version": "0.26.0",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  },
+  {
+    "package": "sniffio",
+    "version": "1.3.1",
+    "files": [
+      "docker\\research.txt"
+    ],
+    "ids": []
+  }
+]

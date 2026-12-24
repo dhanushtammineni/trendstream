@@ -8,9 +8,14 @@ fastapi==0.165.2
 pydantic==2.14.4
 redis==8.2.0
 uvicorn==0.56.0
-torch==2.7.1+cpu
-sentence-transformers==5.1.2
-transformers==4.57.6
+torch==2.13.0+cpu
+sentence-transformers==5.6.0
+setuptools==84.2.1
+transformers==5.25.0
+filelock==4.3.0
+huggingface-hub==2.4.0
+tokenizers==0.23.3
+kernels==0.19.1
 scikit-learn==1.7.2
 numpy==2.3.5
 scipy==1.16.3

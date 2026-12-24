@@ -1,0 +1,108 @@
+[
+  {
+    "engine": "python",
+    "intelligence": false,
+    "events": 1500,
+    "offered_posts_per_second": 100,
+    "analytics_posts_per_second": 99.8,
+    "analytics_latency": {
+      "p50_ms": 109.0,
+      "p95_ms": 157.0
+    },
+    "intelligence_latency": null,
+    "analytics_peak_unpersisted_records": 20,
+    "analytics_peak_sampled_offset_lag": 10,
+    "intelligence_peak_unpersisted_matching_posts": null,
+    "intelligence_peak_sampled_committed_offset_lag": null,
+    "containers": {
+      "analytics": {
+        "mean_sampled_cpu_percent": 19.99,
+        "peak_sampled_memory_bytes": 29737615
+      }
+    },
+    "intelligence_storage_delta_bytes": 0
+  },
+  {
+    "engine": "python",
+    "intelligence": true,
+    "events": 1500,
+    "offered_posts_per_second": 100,
+    "analytics_posts_per_second": 99.3,
+    "analytics_latency": {
+      "p50_ms": 94.0,
+      "p95_ms": 171.0
+    },
+    "intelligence_latency": {
+      "p50_ms": 94.0,
+      "p95_ms": 125.0
+    },
+    "analytics_peak_unpersisted_records": 20,
+    "analytics_peak_sampled_offset_lag": 10,
+    "intelligence_peak_unpersisted_matching_posts": 3,
+    "intelligence_peak_sampled_committed_offset_lag": 10,
+    "containers": {
+      "analytics": {
+        "mean_sampled_cpu_percent": 27.02,
+        "peak_sampled_memory_bytes": 29297213
+      },
+      "intelligence": {
+        "mean_sampled_cpu_percent": 12.81,
+        "peak_sampled_memory_bytes": 35305554
+      }
+    },
+    "intelligence_storage_delta_bytes": 532480
+  },
+  {
+    "engine": "spark",
+    "intelligence": false,
+    "events": 1500,
+    "offered_posts_per_second": 100,
+    "analytics_posts_per_second": 83.6,
+    "analytics_latency": {
+      "p50_ms": 2711.0,
+      "p95_ms": 3937.0
+    },
+    "intelligence_latency": null,
+    "analytics_peak_unpersisted_records": 440,
+    "analytics_peak_sampled_offset_lag": 450,
+    "intelligence_peak_unpersisted_matching_posts": null,
+    "intelligence_peak_sampled_committed_offset_lag": null,
+    "containers": {
+      "analytics": {
+        "mean_sampled_cpu_percent": 67.67,
+        "peak_sampled_memory_bytes": 977482547
+      }
+    },
+    "intelligence_storage_delta_bytes": 0
+  },
+  {
+    "engine": "spark",
+    "intelligence": true,
+    "events": 1500,
+    "offered_posts_per_second": 100,
+    "analytics_posts_per_second": 87.3,
+    "analytics_latency": {
+      "p50_ms": 2797.0,
+      "p95_ms": 3890.0
+    },
+    "intelligence_latency": {
+      "p50_ms": 94.0,
+      "p95_ms": 125.0
+    },
+    "analytics_peak_unpersisted_records": 440,
+    "analytics_peak_sampled_offset_lag": 330,
+    "intelligence_peak_unpersisted_matching_posts": 3,
+    "intelligence_peak_sampled_committed_offset_lag": 10,
+    "containers": {
+      "analytics": {
+        "mean_sampled_cpu_percent": 157.11,
+        "peak_sampled_memory_bytes": 808556954
+      },
+      "intelligence": {
+        "mean_sampled_cpu_percent": 6.05,
+        "peak_sampled_memory_bytes": 35127296
+      }
+    },
+    "intelligence_storage_delta_bytes": 532480
+  }
+]

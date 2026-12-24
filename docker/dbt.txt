@@ -10,11 +10,11 @@ colorama==0.4.6
 daff==1.4.2
 dbt-adapters==1.25.0
 dbt-common==1.39.0
-dbt-core==1.9.11
+dbt-core==1.11.17
 dbt-duckdb==1.9.6
 dbt-extractor==0.6.0
 dbt-protos==1.0.615
-dbt-semantic-interfaces==0.7.5
+dbt-semantic-interfaces==0.9.0
 deepdiff==8.6.2
 duckdb==2.0.1
 idna==3.21
@@ -47,7 +47,7 @@ requests==2.34.2
 rpds-py==2026.9.1
 six==1.17.0
 snowplow-tracker==1.1.0
-sqlparse==0.5.5
+sqlparse==0.6.1
 text-unidecode==1.3
 typing-extensions==4.16.0
 typing-inspection==0.4.5

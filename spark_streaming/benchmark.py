@@ -1,6 +1,7 @@
 """Compare actual processor entry points against identical paced synthetic streams."""
 import argparse
 import asyncio
+import csv
 import json
 import os
 import statistics
@@ -11,6 +12,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import psutil
+from aiokafka.admin import AIOKafkaAdminClient
 
 from .fixtures import event, namespace
 
@@ -51,6 +53,13 @@ def sample_process(parent, cpu):
 
 
 async def verify_reference(db, amount, base):
+    missing = await db.fetchval("""
+        SELECT count(*) FROM generate_series(0,$1::integer) AS expected(i)
+        WHERE NOT EXISTS (SELECT FROM processed_events
+          WHERE event_id = format('did:plc:synthetic%s:app.bsky.feed.post:%s', i % 137, i))
+    """, amount)
+    if missing or await db.fetchval("SELECT count(*) FROM processed_events") != amount + 1:
+        raise AssertionError(f"Ledger mismatch, {missing} missing identities")
     posts, hashtags, langs, users = Counter(), Counter(), Counter(), set()
     for index in range(amount + 1):
         minute = base + timedelta(minutes=index % 2)
@@ -100,16 +109,32 @@ async def run_case(engine, rate, seconds, base, output):
                         check_alive(process, log_path)
                         await asyncio.sleep(0.1)
                 startup = time.monotonic() - launched
-                return await measure(process, log_path, db, producer, name, engine, rate,
-                                     amount, base, startup)
+                admin = AIOKafkaAdminClient(bootstrap_servers=env["KAFKA_BOOTSTRAP_SERVERS"])
+                try:
+                    if engine == "python":
+                        await admin.start()
+                    return await measure(process, log_path, db, producer, name, engine, rate,
+                                         amount, base, startup, admin)
+                finally:
+                    if engine == "python":
+                        await admin.close()
             finally:
                 await stop(process)
 
 
-async def measure(process, log_path, db, producer, topic, engine, rate, amount, base, startup):
+async def measure(process, log_path, db, producer, topic, engine, rate, amount, base, startup, admin):
+    async def storage():
+        return await db.fetchval("""
+            SELECT coalesce(sum(pg_total_relation_size(oid)),0)::bigint
+            FROM pg_class WHERE relnamespace=current_schema()::regnamespace
+            AND relkind IN ('r','m')
+        """)
+
+    initial_bytes = await storage()
     parent = psutil.Process(process.pid)
     initial_cpu = {}
     peak_rss = sample_process(parent, initial_cpu)
+    rss_samples = []
     cpu = dict(initial_cpu)
     sent = 0
     observed = 0
@@ -127,7 +152,7 @@ async def measure(process, log_path, db, producer, topic, engine, rate, amount, 
             await asyncio.sleep(max(0, due - time.monotonic()))
             futures = []
             for index in range(first, min(first + batch_size, amount + 1)):
-                if index == first:
+                if index == first + ((first - 1) // batch_size) % batch_size:
                     pending[event_id(index)] = time.monotonic()
                 record = event(index, base + timedelta(minutes=index % 2))
                 futures.append(await producer.send(topic, encode(record), partition=index % 2))
@@ -135,9 +160,34 @@ async def measure(process, log_path, db, producer, topic, engine, rate, amount, 
             sent += len(futures)
         return time.monotonic()
 
+    progress = []
+
+    async def sample_lag():
+        # Same boundaries as intelligence.benchmark, including the warm-up offset.
+        while True:
+            acknowledged = sent + 1
+            if engine == "python":
+                offsets = await admin.list_consumer_group_offsets(topic)
+                committed = sum(max(0, value.offset) for value in offsets.values())
+            else:
+                checkpoint = log_path.parent / "checkpoint"
+                batch = max((int(p.name) for p in (checkpoint/"commits").glob("*")
+                             if p.name.isdigit()), default=-1)
+                committed = 0
+                if batch >= 0:
+                    lines = (checkpoint/"offsets"/str(batch)).read_text(encoding="utf8").splitlines()
+                    committed = sum(json.loads(lines[-1])[topic].values())
+            progress.append((time.monotonic()-offered_at, acknowledged, committed,
+                             max(0, acknowledged-committed)))
+            if committed >= amount + 1:
+                return
+            await asyncio.sleep(1)
+
+    lag = asyncio.create_task(sample_lag())
     feeding = asyncio.create_task(send())
     try:
-        async with asyncio.timeout(amount / rate + 120):
+        # Allow overloaded M14 cases to reconcile after the fixed offer window.
+        async with asyncio.timeout(amount / rate + int(os.getenv("BENCHMARK_DRAIN_SECONDS","120"))):
             while observed < amount or pending:
                 check_alive(process, log_path)
                 if feeding.done():
@@ -154,21 +204,47 @@ async def measure(process, log_path, db, producer, topic, engine, rate, amount, 
                 backlog = max(0, acknowledged - observed)
                 peak_backlog = max(peak_backlog, backlog)
                 trace.append((current - offered_at, backlog, observed))
-                peak_rss = max(peak_rss, sample_process(parent, cpu))
+                rss_samples.append(sample_process(parent, cpu))
+                peak_rss = max(peak_rss, rss_samples[-1])
                 if observed < amount or pending:
                     await asyncio.sleep(0.1)
         send_done = await feeding
+        try:
+            await asyncio.wait_for(asyncio.shield(lag), timeout=15)
+        except TimeoutError:
+            if lag.done():
+                raise
     finally:
+        lag.cancel()
+        await asyncio.gather(lag, return_exceptions=True)
+        (log_path.parent / "progress.json").write_text(json.dumps(progress), encoding="utf8")
         if not feeding.done():
             feeding.cancel()
             await asyncio.gather(feeding, return_exceptions=True)
 
-    finished = current
+    finished = max(current, send_done, offered_at + amount / rate)
     # Include the full scheduled final tenth of a second to report the paced offer rate.
     effective_input = amount / max(send_done - offered_at, amount / rate)
+    (log_path.parent / "backlog.json").write_text(json.dumps(trace), encoding="utf-8")
+    growth = await storage() - initial_bytes
     await verify_reference(db, amount, base)
+    window = amount / rate
+    visible_by_deadline = max((n for t, _, n in trace if t <= window), default=0)
     metrics = {
         "engine": engine, "target_events_per_sec": rate, "events": amount,
+        "window_seconds": window,
+        "visible_per_sec_window_lower_bound": visible_by_deadline / window,
+        "last_ack_seconds": send_done - offered_at,
+        "acknowledged_events_per_sec": sent / (send_done - offered_at),
+        "final_sink_backlog": trace[-1][1],
+        "progress_boundary": "kafka_group" if engine == "python" else "spark_checkpoint",
+        "peak_sampled_progress_lag": max((p[3] for p in progress), default=None),
+        "last_sampled_progress_lag": amount + 1 - progress[-1][2] if progress else None,
+        "postgres_growth_bytes": growth,
+        "mean_sum_processor_rss_mib": statistics.mean(rss_samples) / 2**20,
+        "p99_commit_visible_ms": statistics.quantiles(latencies, n=100, method="inclusive")[98]
+        if len(latencies)>1 else latencies[0],
+        "missing_identities": 0, "duplicate_aggregate_contributions": 0,
         "effective_offer_events_per_sec": round(effective_input, 1),
         "durable_events_per_sec": round(amount / (finished - offered_at), 1),
         "startup_to_first_commit_seconds": round(startup, 2),
@@ -186,16 +262,27 @@ async def measure(process, log_path, db, producer, topic, engine, rate, amount, 
         "peak_sum_processor_rss_mib": round(peak_rss / 2**20, 1),
         "aggregate_reference_pass": True,
     }
-    (log_path.parent / "backlog.json").write_text(json.dumps(trace), encoding="utf-8")
     return metrics
 
 
 async def benchmark(args):
-    base = datetime.now(UTC).replace(second=0, microsecond=0) - timedelta(minutes=3)
     args.output.mkdir(parents=True, exist_ok=False)
     for rate in args.rates:
         for engine in args.engines:
-            metrics = await run_case(engine, rate, args.seconds, base, args.output)
+            started = datetime.now(UTC)
+            base = started.replace(second=0, microsecond=0) - timedelta(minutes=3)
+            try:
+                metrics = await run_case(engine, rate, args.seconds, base, args.output)
+            except Exception as exc:
+                (args.output / "failure.json").write_text(json.dumps(dict(
+                    engine=engine, rate=rate, utc=started.isoformat(), error=type(exc).__name__)))
+                raise
+            metrics.update(utc=started.isoformat(), partitions=2, dataset="synthetic")
+            with (args.output / "results.csv").open("a", newline="", encoding="utf-8") as file:
+                writer = csv.DictWriter(file, fieldnames=metrics)
+                if not file.tell():
+                    writer.writeheader()
+                writer.writerow(metrics)
             line = json.dumps(metrics)
             print(line, flush=True)
             with (args.output / "results.jsonl").open("a", encoding="utf-8") as file:
