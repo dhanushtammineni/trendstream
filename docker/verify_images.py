@@ -1,5 +1,6 @@
 """Check unmodified local images and scan the same image IDs before delivery."""
 import json
+import os
 import re
 import subprocess
 import sys
@@ -22,7 +23,7 @@ def normalize(name):
 
 def expected(target):
     pins = {}
-    for group in MANIFESTS[target]:
+    for group in ("runtime", *MANIFESTS[target]):
         path = Path("spark_streaming/requirements.txt" if group == "spark" else f"docker/{group}.txt")
         for line in path.read_text().splitlines():
             line = line.strip()
@@ -55,7 +56,8 @@ def verify(target, ref, work):
     with archive.open("wb") as output:
         subprocess.run(["docker", "image", "save", image], stdout=output, check=True)
     return subprocess.run([
-        "docker", "run", "--rm", "-v", f"{archive}:/image.tar:ro", "-v", f"{work}/cache:/cache",
+        "docker", "run", "--rm", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/cache",
+        "-v", f"{archive}:/image.tar:ro", "-v", f"{work}/cache:/cache",
         SCANNER, "image", "--input", "/image.tar", "--cache-dir", "/cache", "--timeout", "10m",
         "--scanners", "vuln", "--pkg-types", "os,library", "--severity", "HIGH,CRITICAL",
         "--exit-code", "1", "--format", "table",

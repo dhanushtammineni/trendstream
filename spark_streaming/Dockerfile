@@ -9,9 +9,12 @@ FROM scratch AS connector-cache
 COPY --from=connector /connector/ /
 
 FROM python:3.11.9-slim-bookworm@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317
-RUN apt-get update && apt-get install -y --no-install-recommends openjdk-17-jre-headless tini && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends openjdk-17-jre-headless tini && rm -rf /var/lib/apt/lists/*
 COPY spark_streaming/requirements.txt /tmp/spark-requirements.txt
 RUN pip install --no-cache-dir -r /tmp/spark-requirements.txt
+COPY docker/runtime.txt /tmp/runtime.txt
+RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/runtime.txt && pip check
 COPY --from=connector-cache / /opt/spark-kafka/
 WORKDIR /app
 COPY telemetry.py .

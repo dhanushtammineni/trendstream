@@ -5,6 +5,8 @@
 data
 checkpoints
 **
+!docker/
+!docker/runtime.txt
 !telemetry.py
 !spark_streaming/
 !spark_streaming/Dockerfile
