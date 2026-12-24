@@ -81,18 +81,28 @@ jobs:
           node --test tests/test_rag_dashboard.cjs tests/test_intelligence_dashboard.cjs tests/test_research_dashboard.cjs tests/test_accounts.cjs
           python -B -m evaluation.research
 
-  integration:
+  core-integration:
+    name: Core integration and security
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - suite: application
-            args: ""
-          - suite: spark
-            args: "--spark"
-    name: Integration (${{ matrix.suite }})
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11.9"
+      - name: Build and test isolated core services
+        run: python -B tests/compose_smoke.py --fresh --intelligence
+      - name: Verify and scan core images
+        run: |
+          python docker/verify_images.py app=trendstream-app:local archive=trendstream-archive:local \
+            ml=trendstream-ml:local dbt=trendstream-dbt:local
+
+  spark-integration:
+    name: Spark integration and security
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -101,40 +111,31 @@ jobs:
         with:
           python-version: "3.11.9"
       - name: Prepare Spark connector
-        if: matrix.suite == 'spark'
         id: connector
         uses: ./.github/actions/spark-connector
-      - name: Build images and test isolated services
+      - name: Build and test isolated Spark services
         env:
-          SMOKE_ARGS: ${{ matrix.args }}
-        run: |
-          if [[ "$SMOKE_ARGS" == "--spark" ]]; then
-            BUILDX_BUILDER="${{ steps.connector.outputs.builder }}" python -B tests/compose_smoke.py --fresh --spark --intelligence
-          else
-            python -B tests/compose_smoke.py --fresh --intelligence
-          fi
-      - name: Verify and scan integration images
-        run: |
-          if [[ "${{ matrix.suite }}" == "spark" ]]; then
-            python docker/verify_images.py spark=trendstream-spark:3.5.8
-          else
-            python docker/verify_images.py app=trendstream-app:local archive=trendstream-archive:local \
-              ml=trendstream-ml:local dbt=trendstream-dbt:local
-          fi
+          BUILDX_BUILDER: ${{ steps.connector.outputs.builder }}
+        run: python -B tests/compose_smoke.py --fresh --spark --intelligence
+      - name: Verify and scan Spark
+        run: python docker/verify_images.py spark=trendstream-spark:3.5.10
 
-  publish:
+  publish-core:
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-    needs: [tests, integration]
+    needs: [tests, core-integration]
+    env:
+      RELEASE_GROUP: core
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     permissions:
       contents: read
       packages: write
-    steps:
+    steps: &delivery
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Prepare Spark connector
+        if: env.RELEASE_GROUP == 'spark'
         id: connector
         uses: ./.github/actions/spark-connector
       - name: Authenticate to GHCR
@@ -152,7 +153,11 @@ jobs:
             fi
             tags+=("$GITHUB_REF_NAME")
           fi
-          targets=(app archive ml dbt spark)
+          case "$RELEASE_GROUP" in
+            core) targets=(app archive ml dbt) ;;
+            spark) targets=(spark) ;;
+            *) exit 1 ;;
+          esac
           candidates=()
           for target in "${targets[@]}"; do
             build_options=(--target "$target")
@@ -178,3 +183,15 @@ jobs:
               printf '%s:%s %s\n' "$image" "$tag" "$digest" >> "$GITHUB_STEP_SUMMARY"
             done
           done
+
+  publish-spark:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [tests, spark-integration]
+    env:
+      RELEASE_GROUP: spark
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    steps: *delivery

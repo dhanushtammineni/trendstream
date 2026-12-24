@@ -393,7 +393,7 @@ services:
     build:
       context: .
       dockerfile: spark_streaming/Dockerfile
-    image: ${SPARK_IMAGE:-trendstream-spark:3.5.8}
+    image: ${SPARK_IMAGE:-trendstream-spark:3.5.10}
     environment:
       <<: [*database-client, *kafka-client, *metrics]
       ANALYTICS_PROCESSOR: ${ANALYTICS_PROCESSOR:-python}

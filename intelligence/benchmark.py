@@ -233,7 +233,7 @@ if __name__ == "__main__":
     parser.add_argument("--container-db", required=True)
     parser.add_argument("--container-kafka", required=True)
     parser.add_argument("--app-image", default="trendstream-app:local")
-    parser.add_argument("--spark-image", default="trendstream-spark:3.5.8")
+    parser.add_argument("--spark-image", default="trendstream-spark:3.5.10")
     parser.add_argument("--rate", type=int, default=100)
     parser.add_argument("--seconds", type=int, default=15)
     asyncio.run(main(parser.parse_args()))

@@ -41,6 +41,11 @@ def verify(target, ref, work):
                                     text=True).strip()
     print(f"Checking {ref} ({image})", flush=True)
     python = ["docker", "run", "--rm", "--network", "none", "--entrypoint", "python", image]
+    suite = "bookworm" if target == "spark" else "trixie"
+    subprocess.run([*python, "-c", "import platform, sys; "
+                    "assert platform.python_version() == '3.11.18'; "
+                    "assert platform.freedesktop_os_release()['VERSION_CODENAME'] == sys.argv[1]",
+                    suite], check=True)
     subprocess.run([*python, "-m", "pip", "check"], check=True)
     packages = json.loads(subprocess.check_output([*python, "-m", "pip", "list",
                                                   "--disable-pip-version-check", "--format=json"]))
@@ -48,7 +53,15 @@ def verify(target, ref, work):
     for name, version in expected(target).items():
         if installed.get(name) != version:
             raise ValueError(f"{ref}: expected {name}=={version}, found {installed.get(name)}")
-    if target == "ml":
+    if target == "spark":
+        subprocess.run([*python, "-c", "import pathlib, pyspark, psycopg; "
+                        "jar = f'spark-sql-kafka-0-10_2.12-{pyspark.__version__}.jar'; "
+                        "assert (pathlib.Path('/opt/spark-kafka') / jar).is_file()"], check=True)
+    elif target == "archive":
+        subprocess.run([*python, "-c", "import pyarrow.parquet"], check=True)
+    elif target == "dbt":
+        subprocess.run([*python, "-c", "import duckdb, dbt.adapters.duckdb"], check=True)
+    elif target == "ml":
         subprocess.run([*python, "-c", "import torch, sentence_transformers, transformers, langchain, langgraph; "
                         "assert torch.version.cuda is None; print(torch.__version__)"], check=True)
     # Stream one image at a time to a runner-local file. No Docker socket in the scanner.

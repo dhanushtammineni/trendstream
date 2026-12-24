@@ -24,7 +24,8 @@ Authenticated loopback p95 met 100 ms on six of six routes at concurrency 1,
 five at 10 and none at 25 or 50. The six cache misses at 50 were recorded
 alongside hits, so miss-only latency is unknown. See the [runbook](M14.md),
 [security review](m14/SECURITY.md) and [manual Azure checklist](m14/AZURE.md).
-Fresh image verification, registry digests and deployment checks remain open.
+Both release groups remain blocked by [container findings](m14/CONTAINERS.md).
+The proposed runtime changes still need fresh hosted verification.
 The optional Gemini evaluation is awaiting free-quota confirmation and approval.
 
 The [M12 Research Assistant](M12.md) investigates a selected watchlist using
@@ -117,17 +118,19 @@ CI requests fresh base pulls and uncached image builds. It checks installed
 versions against each target's manifests, runs pip check and verifies the ML
 CPU runtime without mounting dependency overlays. Trivy reports OS packages
 and language libraries separately, including unfixed high and critical findings.
-Either severity or a scan error blocks delivery. The release job repeats these
-checks on all five publication candidates before the first push and records
-registry digests in the job summary. Integration and publication use separate
-builds. Only the integration images run the full Compose scenarios.
+Either severity or a scan error blocks the affected release group. Both groups
+require the shared regression job. Core requires the application Compose suite
+and checks on app, archive, ML and dbt. Optional Spark requires its own Compose
+suite and Spark scan. Each publish job rebuilds and checks every candidate in
+its group before the first push and records registry digests in its summary.
+Only integration builds run the full Compose scenarios.
 
-After all checks pass, a push to `main` or a version tag such as `v1.2.3` can
-publish five Linux amd64 images to GHCR. Each is tagged
+Eligible pushes to `main` or a version tag such as `v1.2.3` can publish the
+passing group's Linux amd64 images to GHCR. Each is tagged
 `sha-<full commit SHA>`. Version-tag builds also receive their Git tag.
 Publishing uses the job's GitHub token. Image publishing is continuous
 delivery. Starting or upgrading any environment remains a separate operator
-action. To consume published images, set the five image references shown in
+action. To consume published images, set the verified group references shown in
 `.env.example` and run `docker compose up -d --no-build --wait` with the
 desired profiles. Use the usual consumer credentials for private packages.
 GitHub runner behavior, branch protection and GHCR package access are checked
@@ -142,7 +145,7 @@ Docker's diagnostics, which can vary between client and registry versions.
 
 Each attempt has a four-minute limit. The workflow limits the entire push of
 one tag to 13 minutes including delays. Both timeouts allow ten seconds for
-termination before a forced kill. The 30-minute publish job limit still applies.
+termination before a forced kill. Each publish job has a 60-minute limit.
 Exhaustion fails the job. Earlier successful tags remain published, and a
 timed-out request may already have reached GHCR. Check the remote tags before
 rerunning a failed job. Run `bash tests/test_push_image.sh` on Linux to test
@@ -534,9 +537,9 @@ synthetic corpus only.
 ## Spark Structured Streaming
 
 TrendStream includes two selectable analytics processors. The Python processor
-remains the default. The optional Spark Compose profile runs PySpark 3.5.8
-with Python 3.11.9, Java 17, Scala 2.12 and the matching
-`spark-sql-kafka-0-10_2.12:3.5.8` connector against the existing Kafka 3.9.0
+remains the default. The optional Spark Compose candidate uses PySpark 3.5.10
+with Python 3.11.18, Java 17, Scala 2.12 and the matching
+`spark-sql-kafka-0-10_2.12:3.5.10` connector against the existing Kafka 3.9.0
 broker. Maven resolves the connector jars at image build time. Spark's
 dependencies are listed separately in `spark_streaming/requirements.txt` and
 `spark_streaming/pom.xml`. The Windows project environment needs no Spark or
@@ -681,8 +684,8 @@ tested workloads, trigger, hardware and backlog rather than a long-running
 capacity ceiling.
 
 Spark version and Kafka artifact compatibility are documented in the
-[Apache Spark overview](https://spark.apache.org/docs/3.5.8/) and
-[Kafka integration guide](https://spark.apache.org/docs/3.5.8/structured-streaming-kafka-integration.html).
+[Apache Spark overview](https://spark.apache.org/docs/3.5.10/) and
+[Kafka integration guide](https://spark.apache.org/docs/3.5.10/structured-streaming-kafka-integration.html).
 
 #### Measured local run
 

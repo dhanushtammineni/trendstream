@@ -8,7 +8,7 @@ RUN --mount=type=cache,id=trendstream-spark-maven,target=/root/.m2/repository,sh
 FROM scratch AS connector-cache
 COPY --from=connector /connector/ /
 
-FROM python:3.11.9-slim-bookworm@sha256:8fb099199b9f2d70342674bd9dbccd3ed03a258f26bbd1d556822c6dfc60c317
+FROM python:3.11.18-slim-bookworm@sha256:239247b4474bd06f64928957080b8b3f0e6b889288c1d1c9cbe77ad489628254
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends openjdk-17-jre-headless tini && rm -rf /var/lib/apt/lists/*
 COPY spark_streaming/requirements.txt /tmp/spark-requirements.txt

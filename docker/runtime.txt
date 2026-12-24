@@ -1,4 +1,4 @@
-# Replace vulnerable packaging tools inherited from the Python 3.11.9 base.
+# Pin the packaging tools independently of the base image.
 packaging==26.4
 setuptools==84.2.1
 wheel==0.48.0
