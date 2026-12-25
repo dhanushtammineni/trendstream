@@ -1,5 +1,7 @@
 # M15 manual deployment checklist
 
+For the first Python-only release, follow the [current deployment and recovery runbook](../docker/AZURE.md). The planning notes below describe earlier candidates.
+
 Planning only. No cloud resources created. Verify each item during a separate manual exercise.
 
 ## Capacity and cost

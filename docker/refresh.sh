@@ -33,13 +33,13 @@ for service in postgres redis kafka grafana monitoring-init; do
   [[ $base =~ @sha256:[a-f0-9]{64}$ ]]
   docker pull "$base"
   user=$(docker image inspect --format '{{.Config.User}}' "$base")
-  case "$service" in
-    postgres) update='apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*' ;;
-    *) update='apk upgrade --no-cache' ;;
-  esac
   tag="$registry/$service:review"
-  printf 'FROM %s\nUSER root\nRUN %s\nUSER %s\n' "$base" "$update" "${user:-root}" |
-    docker build --pull --no-cache -t "$tag" -
+  if [[ $service == postgres ]]; then
+    docker build --pull --no-cache --build-arg BASE="$base" -t "$tag" - < docker/postgres.Dockerfile
+  else
+    printf 'FROM %s\nUSER root\nRUN apk upgrade --no-cache\nUSER %s\n' "$base" "${user:-root}" |
+      docker build --pull --no-cache -t "$tag" -
+  fi
   docker push "$tag"
   digest=$(curl -fsSI -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json' \
     "http://$registry/v2/$service/manifests/review" | awk 'tolower($1) == "docker-content-digest:" {print $2}' | tr -d '\r')
