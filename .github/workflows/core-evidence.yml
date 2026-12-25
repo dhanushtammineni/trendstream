@@ -1,0 +1,61 @@
+name: Manual core evidence
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  evidence:
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [core, infrastructure]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11.9"
+      - name: Identify source and tools
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p evidence cache
+          echo "$GITHUB_SHA" > evidence/commit
+          sha256sum Dockerfile docker/*.txt docker-compose.yml > evidence/inputs.sha256
+          docker version --format '{{.Server.Version}}' > evidence/engine
+          docker compose version > evidence/compose
+          docker buildx version > evidence/buildx
+      - name: Fresh core build and synthetic startup tests
+        if: matrix.group == 'core'
+        shell: bash
+        run: |
+          if python -B tests/compose_smoke.py --fresh --intelligence; then
+            echo passed > evidence/integration
+          else
+            echo failed > evidence/integration
+            exit 1
+          fi
+      - name: Collect image evidence and run isolated checks
+        if: always() && hashFiles('evidence/commit') != ''
+        run: bash docker/collect_evidence.sh ${{ matrix.group }}
+      - name: Run unchanged core verification and severity gate
+        if: always() && matrix.group == 'core'
+        shell: bash
+        run: |
+          python docker/verify_images.py app="$(cat evidence/app.id)" archive="$(cat evidence/archive.id)" \
+            ml="$(cat evidence/ml.id)" dbt="$(cat evidence/dbt.id)" 2>&1 | tee evidence/core.log
+      - name: Hash evidence
+        if: always()
+        run: |
+          cd evidence
+          sha256sum ./* > ../SHA256SUMS
+          mv ../SHA256SUMS .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.group }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14
