@@ -63,6 +63,7 @@ jobs:
           node --check dashboard/static/intelligence.js
           python -c "from intelligence.web import SCRIPT; print(SCRIPT)" | node --check
           docker compose --env-file docker/ci.env --profile '*' config --quiet
+          python -B tests/azure_config.py
           docker run --rm -v "$PWD:/repo:ro" --workdir /repo rhysd/actionlint:1.7.12
       - name: Validate monitoring configuration
         run: |
