@@ -6,7 +6,7 @@
 
 ### Verified baseline and candidate trial
 
-[Run 51765479309](https://github.com/dhanushtammineni/trendstream/actions/runs/51765479309) at `98c129f5b94af61948aacb811f45cc1c2cd40d7f` failed the security gates. The three archive digests, 132 checksums, recorded inputs and 24 build IDs matched. Integration, source filtering, restore, four hardening probes, inventory walks and CPU sentiment inference passed. High / critical rows follow. Counts for the new trial are unknown.
+[Run 51765479309](https://github.com/dhanushtammineni/trendstream/actions/runs/51765479309) at `98c129f5b94af61948aacb811f45cc1c2cd40d7f` failed the security gates. The three archive digests, 132 checksums, recorded inputs and 24 build IDs matched. Integration, source filtering, restore, four hardening probes, inventory walks and CPU sentiment inference passed. High / critical rows follow.
 
 | Image | Original M14 | Run 51765479309 |
 |---|---:|---:|
@@ -23,9 +23,25 @@
 
 The PostgreSQL helper rebuild removed the previous Go findings. Trivy provided no fixed versions for the remaining 27 distinct PostgreSQL advisories, including [CVE-2026-6653](https://security-tracker.debian.org/tracker/CVE-2026-6653) in libxml2, or the 16 distinct core advisories. Bookworm previously produced 87 high and two critical OS rows and Debian also lists its libxml2 as vulnerable. Alpine changes libc, wheel support and database collation behavior. Keep PostgreSQL 16, pgvector 0.8.7, CPython 3.11.18, the CPU wheel and pinned dependencies.
 
-**One bounded experiment after review.** Once the workflow is available on the default branch, dispatch `hardened-trial.yml` once at the reviewed revision. It has a 90-minute ceiling and no external publication. It uses [Docker Hardened Images](https://docs.docker.com/dhi/how-to/use/) with Debian 13 and the same target definitions. The Python development variant provides the package inventory tools required by existing checks. Its larger package set could introduce findings. The pinned monitoring builds test Grafana 12.4.18, Prometheus 3.17.0, Kafka exporter 1.12.0 and PostgreSQL exporter 0.21.1. Do not infer remediation from version strings. In particular, require fresh evidence for the embedded Tempo dependency in Grafana. The [Prometheus 3.13 LTS](https://prometheus.io/docs/introduction/release-cycle/) pin remains the baseline pending review. No monitoring services or Spark in Azure.
+### Combined candidate pending verification
 
-The trial builds only the alternative core targets and refreshes the unchanged Kafka, Redis and initializer recipes because the previous runner-local artifacts are gone. It pulls pgvector and monitoring alternatives directly. Reject missing OS coverage, mismatched IDs, authentication failures, failed smoke checks or outstanding severity findings. Verify the uploaded hardened artifact, including integration, transfer, inference, inventories and SBOMs. Compare with the baseline before any promotion. If still blocked, wait for a relevant upstream change or a corrected test. Do not repeatedly rebuild identical inputs.
+[Run 51817043856](https://github.com/dhanushtammineni/trendstream/actions/runs/51817043856) passed transfer, stack integration, hardening and CPU inference. All 79 checksums and 14 image IDs matched. High / critical rows follow.
+
+| Image | Run 51765479309 | Run 51817043856 |
+|---|---:|---:|
+| Each of four Python targets | 53 / 0 | 136 / 4 |
+| PostgreSQL 16.16 with pgvector 0.8.7 | 85 / 1 | 29 / 1 |
+| Grafana 12.4.18 | 2 / 0 | 1 / 0 |
+| Prometheus 3.17.0 | 12 / 0 | 0 / 0 |
+| Kafka exporter 1.12.0 | 13 / 0 | 0 / 0 |
+| PostgreSQL exporter 0.21.1 | 6 / 0 | 0 / 0 |
+| Kafka, Redis, initializers and Redis exporter | 0 / 0 | 0 / 0 |
+
+Retain the infrastructure pins for testing. The trial reports no fixed versions for PostgreSQL's 18 distinct advisories including the same critical libxml2 issue, or Grafana's [libc6 finding](https://security-tracker.debian.org/tracker/CVE-2026-146838). Keep monitoring and Spark off Azure.
+
+Reject the DHI Python development variant. linux-libc-dev alone accounts for 81 high and all four critical rows per image. The [minimal DHI runtime](https://docs.docker.com/dhi/how-to/use/) lacks apt-get, dpkg-query and locale required by current checks. Both variants include pip 26.3.1 vendor metadata for setuptools 70.3.0. The [setuptools patch](https://github.com/pypa/setuptools/security/advisories/GHSA-5rjg-fvgr-3xxf) landed in 78.1.1. The installed pin is already 84.2.1. Updating that pin cannot fix pip's embedded record. Preserve the complete SBOM and require matching installed and reported versions.
+
+After review dispatch hardened-trial.yml once at the reviewed revision on the default branch. Combine the digest-locked slim Trixie Dockerfile with the tested infrastructure overlay. The hosted job has a 90-minute limit and no publication. Previous runner-local images expired. Verify fresh checksums, IDs, inventory coverage, transfer, integration, inference, hardening and severity results before promotion. Historical counts cannot establish this combination's status. Stop on any failed gate and wait for changed inputs or a corrected test before retrying.
 
 The [pgvector variant](https://github.com/docker-hardened-images/catalog/blob/main/image/pgvector/guides.md) uses UID 70 and /var/lib/postgresql/16/data. Its entrypoint did not execute mounted initialization scripts in the local test. The isolated trial uses its own volume and applies the schema explicitly. The synthetic logical transfer passed with a rebuilt HNSW index, but never point this image at existing data. A production switch requires a separate disk, explicit schema and role migration, comparison of collations and indexes, a verified rollback and a reviewed production override. The deployment override has deliberately not been switched.
 
