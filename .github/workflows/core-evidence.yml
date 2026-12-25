@@ -7,7 +7,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [core, infrastructure]
+        group: [core, infrastructure, candidates]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
@@ -23,7 +23,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p evidence cache
           echo "$GITHUB_SHA" > evidence/commit
-          sha256sum Dockerfile docker/*.txt docker-compose.yml > evidence/inputs.sha256
+          sha256sum Dockerfile docker/*.txt docker-compose.yml docker/compose.*.yml tests/compose_smoke.py > evidence/inputs.sha256
           docker version --format '{{.Server.Version}}' > evidence/engine
           docker compose version > evidence/compose
           docker buildx version > evidence/buildx
@@ -37,9 +37,20 @@ jobs:
             echo failed > evidence/integration
             exit 1
           fi
+      - name: Test candidate infrastructure with monitoring and restore
+        if: matrix.group == 'candidates'
+        run: |
+          python -B tests/compose_smoke.py --fresh --intelligence --monitoring --candidates
+          echo passed > evidence/candidate-integration
       - name: Collect image evidence and run isolated checks
         if: always() && hashFiles('evidence/commit') != ''
-        run: bash docker/collect_evidence.sh ${{ matrix.group }}
+        run: |
+          if [[ "${{ matrix.group }}" == candidates ]]; then
+            export COMPOSE_FILE=docker-compose.yml:docker/compose.candidates.yml
+            bash docker/collect_evidence.sh infrastructure
+          else
+            bash docker/collect_evidence.sh ${{ matrix.group }}
+          fi
       - name: Run unchanged core verification and severity gate
         if: always() && matrix.group == 'core'
         shell: bash

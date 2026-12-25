@@ -1,11 +1,12 @@
 FROM python:3.11.18-slim-trixie@sha256:460ebf263e489b10d56154d7e3f4380623a3dbbb28c1c71d49a0a9766864801d AS runtime
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 TZ=UTC
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/*
+    && rm -rf /var/lib/apt/lists/* \
+    && if [ -d /var/cache/apt/archives/partial ]; then rmdir /var/cache/apt/archives/partial; fi
 COPY docker/runtime.txt /tmp/runtime.txt
 RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/runtime.txt && pip check
 RUN groupadd --gid 10001 trendstream \
-    && useradd --uid 10001 --gid 10001 --create-home trendstream
+    && useradd --uid 10001 --gid 10001 --no-create-home trendstream
 WORKDIR /app
 USER trendstream
 

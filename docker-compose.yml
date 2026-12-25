@@ -1,4 +1,13 @@
+x-runtime: &runtime
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=256m,mode=1777
+    - /home/trendstream:rw,nosuid,nodev,size=32m,uid=10001,gid=10001,mode=0700
+
 x-app: &app
+  <<: *runtime
   image: ${APP_IMAGE:-trendstream-app:local}
   build:
     context: .
@@ -184,7 +193,9 @@ services:
       RETENTION_GROUPS: ${RETENTION_GROUPS:-trendstream-processor,trendstream-archive}
       EXPIRE_PARQUET: ${EXPIRE_PARQUET:-0}
     volumes:
-      - ${ARCHIVE_PATH:-./data/raw}:/app/data/raw
+      - type: bind
+        source: ${ARCHIVE_PATH:-./data/raw}
+        target: /app/data/raw
       - ./data/history:/app/data/history
     depends_on:
       migrate:
@@ -375,6 +386,8 @@ services:
     stop_grace_period: 60s
 
   dbt:
+    <<: *runtime
+    network_mode: none
     profiles: ["dbt"]
     init: true
     image: ${DBT_IMAGE:-trendstream-dbt:local}

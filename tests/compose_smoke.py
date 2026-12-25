@@ -176,6 +176,22 @@ def smoke(compose, *, spark, monitoring):
     compose("up", "-d", "--wait", "--wait-timeout", "120", "postgres", "kafka")
     assert scalar("SELECT sum(post_count) FROM post_counts") == str(POST_COUNT)
     assert scalar("SELECT count(*) FROM semantic_embeddings") == str(POST_COUNT)
+    # Restore only inside the synthetic smoke project, into a fresh database.
+    compose("exec", "-T", "postgres", "sh", "-ec", """
+        dump=$(mktemp)
+        trap 'rm -f "$dump"' EXIT
+        pg_dump -U trendstream -Fc -f "$dump" trendstream
+        createdb -U trendstream -T template0 smoke_restore
+        pg_restore -U trendstream --exit-on-error -d smoke_restore "$dump"
+    """)
+    for table in ("processed_events", "active_users", "post_counts", "semantic_embeddings"):
+        query = f"SELECT count(*) FROM {table}"
+        restored = compose("exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1",
+                           "-U", "trendstream", "-d", "smoke_restore", "-Atc", query,
+                           capture=True).strip()
+        assert restored == scalar(query) and int(restored) > 0, table
+    print("Synthetic PostgreSQL restore verified across four tables", flush=True)
+
     expected_offset = POST_COUNT * (3 if monitor else 2)
     assert f":0:{expected_offset}" in kafka_offsets("bluesky.posts.raw")
     compose("run", "--rm", "--no-deps", "-e", "RUN_SEMANTIC_INTEGRATION=1", "embeddings",
@@ -259,6 +275,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--spark", action="store_true")
     parser.add_argument("--monitoring", action="store_true")
+    parser.add_argument("--candidates", action="store_true", help="Use M14 infrastructure candidates")
     parser.add_argument("--intelligence", action="store_true")
     parser.add_argument("--fresh", action="store_true", help="Pull bases and rebuild without layer reuse")
     args = parser.parse_args()
@@ -286,6 +303,8 @@ def main():
         "-p", scratch.name, "-f", "docker-compose.yml", "-f", "docker/compose.test.yml",
         "--profile", "test",
     ]
+    if args.candidates:
+        command += ["-f", "docker/compose.candidates.yml"]
     if args.spark:
         command += ["--profile", "spark"]
     if args.monitoring:
