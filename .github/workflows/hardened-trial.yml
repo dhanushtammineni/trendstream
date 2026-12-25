@@ -23,9 +23,10 @@ jobs:
           echo "$GITHUB_SHA" > evidence/commit
           docker compose version > evidence/compose
           test "$(grep -cx 'FROM runtime AS app-deps' Dockerfile)" = 1
-          cat docker/hardened.runtime > evidence/hardened.Dockerfile
-          sed -n '/^FROM runtime AS app-deps$/,$p' Dockerfile >> evidence/hardened.Dockerfile
-          sha256sum Dockerfile docker/*.txt docker/hardened.runtime docker/*.sh docker-compose.yml \
+          # Use the release Dockerfile intact, with the tested infrastructure overlay.
+          test "$(head -n 1 Dockerfile)" = "$(grep '^FROM ' docker/hardened.runtime)"
+          cp Dockerfile evidence/hardened.Dockerfile
+          sha256sum Dockerfile docker/*.txt docker/hardened.runtime docker/check_runtime_metadata.py docker/*.sh docker-compose.yml \
             docker/compose.*.yml tests/compose_smoke.py tests/pgvector_transfer.py > evidence/inputs.sha256
           python -B tests/azure_config.py
       - name: Authenticate to Docker Hardened Images
@@ -130,6 +131,9 @@ jobs:
               .Class == "os-pkgs" and (.Packages | length > 0))' \
               "evidence/$name.trivy.json" >/dev/null
           done
+      - name: Verify installed and embedded setuptools metadata
+        if: always() && hashFiles('evidence/app.id') != ''
+        run: python -B docker/check_runtime_metadata.py
       - name: Run existing dependency, CPU and severity checks
         if: always() && hashFiles('evidence/ml.id') != ''
         timeout-minutes: 15
