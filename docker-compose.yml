@@ -431,7 +431,12 @@ services:
     stop_grace_period: 45s
 
   monitoring-init:
-    image: busybox:1.37.0
+    image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [CHOWN]
+    security_opt: ["no-new-privileges:true"]
     profiles: ["monitoring"]
     command: ["sh", "-ec", "chown 65534:65534 /prometheus && chown 472:472 /grafana"]
     volumes:

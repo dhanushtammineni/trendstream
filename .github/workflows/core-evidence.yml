@@ -23,7 +23,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p evidence cache
           echo "$GITHUB_SHA" > evidence/commit
-          sha256sum Dockerfile docker/*.txt docker-compose.yml docker/compose.*.yml tests/compose_smoke.py > evidence/inputs.sha256
+          sha256sum Dockerfile docker/*.txt docker-compose.yml docker/compose.*.yml docker/*.sh tests/compose_smoke.py > evidence/inputs.sha256
           docker version --format '{{.Server.Version}}' > evidence/engine
           docker compose version > evidence/compose
           docker buildx version > evidence/buildx
@@ -37,16 +37,22 @@ jobs:
             echo failed > evidence/integration
             exit 1
           fi
+      - name: Refresh candidate OS packages in a runner-local registry
+        if: matrix.group == 'candidates'
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash docker/refresh.sh
       - name: Test candidate infrastructure with monitoring and restore
         if: matrix.group == 'candidates'
         run: |
-          python -B tests/compose_smoke.py --fresh --intelligence --monitoring --candidates
+          python -B tests/compose_smoke.py --fresh --intelligence --monitoring --refreshed
           echo passed > evidence/candidate-integration
       - name: Collect image evidence and run isolated checks
         if: always() && hashFiles('evidence/commit') != ''
         run: |
           if [[ "${{ matrix.group }}" == candidates ]]; then
-            export COMPOSE_FILE=docker-compose.yml:docker/compose.candidates.yml
+            test -s evidence/refreshed.json
+            export COMPOSE_FILE=docker-compose.yml:docker/compose.candidates.yml:evidence/refreshed.json
             bash docker/collect_evidence.sh infrastructure
           else
             bash docker/collect_evidence.sh ${{ matrix.group }}

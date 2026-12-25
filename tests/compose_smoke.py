@@ -190,7 +190,15 @@ def smoke(compose, *, spark, monitoring):
                            "-U", "trendstream", "-d", "smoke_restore", "-Atc", query,
                            capture=True).strip()
         assert restored == scalar(query) and int(restored) > 0, table
-    print("Synthetic PostgreSQL restore verified across four tables", flush=True)
+    restored_vector = compose(
+        "exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", "trendstream",
+        "-d", "smoke_restore", "-Atc",
+        "SELECT extversion, to_regclass('semantic_embeddings_cosine') IS NOT NULL, "
+        "(SELECT count(*) FROM (SELECT event_id FROM semantic_embeddings ORDER BY embedding <=> "
+        "(SELECT embedding FROM semantic_embeddings LIMIT 1) LIMIT 1) AS nearest) "
+        "FROM pg_extension WHERE extname = 'vector'", capture=True).strip()
+    assert restored_vector == "0.8.7|t|1", restored_vector
+    print("Synthetic PostgreSQL restore verified across four tables and vector lookup", flush=True)
 
     expected_offset = POST_COUNT * (3 if monitor else 2)
     assert f":0:{expected_offset}" in kafka_offsets("bluesky.posts.raw")
@@ -275,6 +283,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--spark", action="store_true")
     parser.add_argument("--monitoring", action="store_true")
+    parser.add_argument("--refreshed", action="store_true", help="Use hosted package refresh override")
     parser.add_argument("--candidates", action="store_true", help="Use M14 infrastructure candidates")
     parser.add_argument("--intelligence", action="store_true")
     parser.add_argument("--fresh", action="store_true", help="Pull bases and rebuild without layer reuse")
@@ -303,8 +312,10 @@ def main():
         "-p", scratch.name, "-f", "docker-compose.yml", "-f", "docker/compose.test.yml",
         "--profile", "test",
     ]
-    if args.candidates:
+    if args.candidates or args.refreshed:
         command += ["-f", "docker/compose.candidates.yml"]
+    if args.refreshed:
+        command += ["-f", "evidence/refreshed.json"]
     if args.spark:
         command += ["--profile", "spark"]
     if args.monitoring:

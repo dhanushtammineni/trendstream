@@ -1,0 +1,44 @@
+# Apply after docker-compose.yml only with reviewed registry digests.
+x-app-release: &app-release
+  build: !reset null
+  image: ${RELEASE_REPOSITORY:?registry path}/app@sha256:${APP_SHA256:?approved digest required}
+x-broker: &broker
+  image: ${RELEASE_REPOSITORY:?registry path}/kafka@sha256:${KAFKA_SHA256:?approved digest required}
+
+services:
+  kafka:
+    <<: *broker
+    ports: !reset []
+  kafka-init:
+    <<: *broker
+    environment:
+      KAFKA_RETENTION_MODE: preview
+  postgres:
+    image: ${RELEASE_REPOSITORY:?registry path}/postgres@sha256:${POSTGRES_SHA256:?approved digest required}
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?unique database password required}
+  redis:
+    image: ${RELEASE_REPOSITORY:?registry path}/redis@sha256:${REDIS_SHA256:?approved digest required}
+    ports: !reset []
+  migrate: *app-release
+  processor:
+    <<: *app-release
+    environment:
+      ANALYTICS_PROCESSOR: python
+  ingestor: *app-release
+  archive:
+    build: !reset null
+    image: ${RELEASE_REPOSITORY:?registry path}/archive@sha256:${ARCHIVE_SHA256:?approved digest required}
+  dashboard:
+    build: !reset null
+    image: ${RELEASE_REPOSITORY:?registry path}/ml@sha256:${ML_SHA256:?approved digest required}
+    environment:
+      AUTH_MODE: production
+      AUTH_ORIGIN: ${AUTH_ORIGIN:?exact HTTPS origin required}
+      PUBLIC_REGISTRATION: "0"
+      RESEARCH_ENABLED: "0"
+      RESEARCH_PROVIDER: "0"
+      RAG_LLM_BASE_URL: ""
+      RAG_LLM_API_KEY: ""
+      RAG_LLM_MODEL: ""
