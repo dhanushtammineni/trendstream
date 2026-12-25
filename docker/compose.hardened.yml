@@ -1,0 +1,32 @@
+# Hosted experiment only. Never attach a serving database to this override.
+x-build: &candidate
+  build:
+    dockerfile: evidence/hardened.Dockerfile
+services:
+  migrate: *candidate
+  processor: *candidate
+  embeddings: *candidate
+  topics: *candidate
+  ingestor: *candidate
+  archive: *candidate
+  dashboard: *candidate
+  intelligence: *candidate
+  dbt: *candidate
+  postgres:
+    image: dhi.io/pgvector:0.8.7-pg16-debian13@sha256:a7211c2fa0b0a902e8f57c74b615588f9e5ebccc3612145a6a4796cc1a59a777
+    volumes: !override
+      - candidate_pg16:/var/lib/postgresql/16/data
+      - ./sql/init.sql:/fixture/init.sql:ro
+      - ./sql/migrations/001_semantic.sql:/fixture/semantic.sql:ro
+  prometheus:
+    image: dhi.io/prometheus:3.17.0-debian13@sha256:a4f225a22fab251b49459f7e910a273c9253b5678bee64067cfe8b0e80fa13ea
+  grafana:
+    image: dhi.io/grafana:12.4.18-debian13@sha256:087a1164cc39bdb8afc8a5c042f543e347dea4a82830e7d258459b18b0f52736
+  monitoring-init:
+    command: ["sh", "-ec", "chown 65532:65532 /prometheus && chown 65532:65532 /grafana"]
+  postgres-exporter:
+    image: dhi.io/postgres-exporter:0.21.1-debian13@sha256:7a1992143600fe0d8ccebf3281b04ad1956c3b29dc6ed7d8c290f7a3c0a418bd
+  kafka-exporter:
+    image: dhi.io/kafka-exporter:1.12.0-debian13@sha256:90336611ba8033e1db4bad2c64386160fba81acafe0917b91428de7554fb7cd9
+volumes:
+  candidate_pg16:

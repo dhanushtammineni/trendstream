@@ -1,0 +1,13 @@
+# Candidate runtime only. CI appends the existing targets from the main Dockerfile.
+FROM dhi.io/python:3.11-debian13-dev@sha256:7b252f967ad1fa7d992ef6110106cdfdfcd0c29ca02f9373723ceaadd096493a AS runtime
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 TZ=UTC
+# This digest supplies apt and dpkg for the existing inventory checks, but no useradd.
+RUN python -m venv /opt/runtime && \
+    printf 'trendstream:x:10001:\n' >> /etc/group && \
+    printf 'trendstream:x:10001:10001::/home/trendstream:/usr/sbin/nologin\n' >> /etc/passwd
+ENV PATH="/opt/runtime/bin:${PATH}"
+COPY docker/runtime.txt /tmp/runtime.txt
+RUN pip install --no-cache-dir --only-binary=:all: --no-deps -r /tmp/runtime.txt && pip check
+WORKDIR /app
+USER trendstream
+
