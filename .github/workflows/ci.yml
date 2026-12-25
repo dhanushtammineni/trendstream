@@ -50,6 +50,7 @@ jobs:
         run: |
           sh tests/test_spark_connector.sh
           bash tests/test_push_image.sh
+          bash tests/test_registry_readiness.sh
           python -B -m m14.reconcile
           python -B -m m14.check_stream
           python -m compileall -q telemetry.py accounts archive dashboard evaluation ingestor intelligence processor rag research semantic spark_streaming tests
