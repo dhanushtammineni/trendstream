@@ -28,6 +28,35 @@ jobs:
           sha256sum Dockerfile docker/*.txt docker/hardened.runtime docker/*.sh docker-compose.yml \
             docker/compose.*.yml tests/compose_smoke.py tests/pgvector_transfer.py > evidence/inputs.sha256
           python -B tests/azure_config.py
+      - name: Authenticate to Docker Hardened Images
+        timeout-minutes: 2
+        shell: bash
+        env:
+          DHI_USERNAME: ${{ secrets.DHI_USERNAME }}
+          DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
+        run: |
+          if [[ -z "$DHI_USERNAME" || -z "$DHI_TOKEN" ]]; then
+            echo "::error::Configure both DHI_USERNAME and DHI_TOKEN for this workflow."
+            exit 1
+          fi
+          export DOCKER_CONFIG
+          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/dhi.XXXXXXXX")
+          printf '%s\n' "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          if ! printf '%s' "$DHI_TOKEN" | docker login dhi.io --username "$DHI_USERNAME" --password-stdin >/dev/null 2>&1; then
+            echo "::error::Docker Hardened Images login failed. Check the configured registry secrets."
+            exit 1
+          fi
+      - name: Verify access to pinned hardened manifests
+        timeout-minutes: 3
+        shell: bash
+        run: |
+          refs=$(awk '($1 == "FROM" || $1 == "image:") && $2 ~ /^dhi[.]io\// {print $2}' \
+            docker/hardened.runtime docker/compose.hardened.yml)
+          while read -r ref; do
+            [[ "$ref" =~ @sha256:[0-9a-f]{64}$ ]] || exit 1
+            echo "Checking $ref"
+            docker buildx imagetools inspect "$ref" >/dev/null
+          done <<< "$refs"
       - name: Recreate temporary infrastructure digests without rebuilding PostgreSQL
         timeout-minutes: 15
         env:
@@ -72,6 +101,12 @@ jobs:
         run: |
           python docker/verify_images.py app="$(cat evidence/app.id)" archive="$(cat evidence/archive.id)" \
             ml="$(cat evidence/ml.id)" dbt="$(cat evidence/dbt.id)" 2>&1 | tee evidence/core.log
+      - name: Sign out of Docker Hardened Images
+        if: always()
+        run: |
+          if [[ ${DOCKER_CONFIG:-} == "$RUNNER_TEMP"/dhi.* ]]; then
+            docker logout dhi.io >/dev/null
+          fi
       - name: Hash evidence
         if: always()
         run: |
