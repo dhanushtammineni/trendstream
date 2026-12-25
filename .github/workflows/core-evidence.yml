@@ -23,10 +23,13 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           mkdir -p evidence cache
           echo "$GITHUB_SHA" > evidence/commit
-          sha256sum Dockerfile docker/*.txt docker-compose.yml docker/compose.*.yml docker/*.sh tests/compose_smoke.py > evidence/inputs.sha256
+          sha256sum Dockerfile docker/postgres.Dockerfile docker/*.txt docker-compose.yml docker/compose.*.yml docker/*.sh tests/azure_config.py docker/azure.env.example docker/azure.nginx.conf tests/compose_smoke.py > evidence/inputs.sha256
           docker version --format '{{.Server.Version}}' > evidence/engine
           docker compose version > evidence/compose
           docker buildx version > evidence/buildx
+      - name: Validate isolated Azure configuration
+        if: matrix.group == 'core'
+        run: python -B tests/azure_config.py
       - name: Fresh core build and synthetic startup tests
         if: matrix.group == 'core'
         shell: bash

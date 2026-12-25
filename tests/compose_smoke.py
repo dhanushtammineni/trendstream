@@ -193,7 +193,9 @@ def smoke(compose, *, spark, monitoring):
     restored_vector = compose(
         "exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", "trendstream",
         "-d", "smoke_restore", "-Atc",
-        "SELECT extversion, to_regclass('semantic_embeddings_cosine') IS NOT NULL, "
+        "SELECT extversion, EXISTS (SELECT 1 FROM pg_index WHERE "
+        "indexrelid = to_regclass('semantic_embeddings_cosine') AND "
+        "indrelid = 'semantic_embeddings'::regclass AND indisvalid AND indisready), "
         "(SELECT count(*) FROM (SELECT event_id FROM semantic_embeddings ORDER BY embedding <=> "
         "(SELECT embedding FROM semantic_embeddings LIMIT 1) LIMIT 1) AS nearest) "
         "FROM pg_extension WHERE extname = 'vector'", capture=True).strip()
