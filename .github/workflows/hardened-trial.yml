@@ -35,27 +35,63 @@ jobs:
           DHI_USERNAME: ${{ secrets.DHI_USERNAME }}
           DHI_TOKEN: ${{ secrets.DHI_TOKEN }}
         run: |
-          if [[ -z "$DHI_USERNAME" || -z "$DHI_TOKEN" ]]; then
-            echo "::error::Configure both DHI_USERNAME and DHI_TOKEN for this workflow."
+          set +x
+          for key in DHI_USERNAME DHI_TOKEN; do
+            value=${!key}
+            if [[ -z "$value" ]]; then
+              echo "::error::$key is missing or empty."
+              exit 1
+            elif [[ $value == [[:space:]]* || $value == *[[:space:]] ]]; then
+              echo "::error::$key has leading or trailing whitespace. Re-save it without spaces or line breaks."
+              exit 1
+            elif [[ $value == *[[:space:][:cntrl:]]* || $value == [\"\']* || $value == *[\"\'] ]]; then
+              echo "::error::$key is malformed. Check for embedded whitespace, control characters or surrounding quotes."
+              exit 1
+            fi
+          done
+          unset value
+          umask 077
+          if ! DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/dhi.XXXXXXXX"); then
+            echo "::error::Cannot create temporary Docker credential storage."
             exit 1
           fi
           export DOCKER_CONFIG
-          DOCKER_CONFIG=$(mktemp -d "$RUNNER_TEMP/dhi.XXXXXXXX")
-          printf '%s\n' "DOCKER_CONFIG=$DOCKER_CONFIG" >> "$GITHUB_ENV"
-          if ! printf '%s' "$DHI_TOKEN" | docker login dhi.io --username "$DHI_USERNAME" --password-stdin >/dev/null 2>&1; then
-            echo "::error::Docker Hardened Images login failed. Check the configured registry secrets."
+          printf 'DOCKER_CONFIG=%s\n' "$DOCKER_CONFIG" >> "$GITHUB_ENV"
+          # Never emit Docker's raw response, which can include credential-helper output.
+          if response=$(printf '%s' "$DHI_TOKEN" | timeout 60s docker login dhi.io --username "$DHI_USERNAME" --password-stdin 2>&1); then
+            echo "DHI login succeeded."
+          else
+            status=$?
+            case "$status:${response,,}" in
+              *"saving credentials"*|*"storing credentials"*|*"getting credentials"*|*keyring*|*secretservice*|*"credential helper"*|*docker-credential*|*config.json*|*"no space left"*) reason="Docker credential storage or helper failure" ;;
+              124:*|*"timed out"*|*timeout*|*"deadline exceeded"*) reason="registry login timed out" ;;
+              *x509*|*certificate*|*tls*|*ssl*) reason="TLS or certificate verification failure" ;;
+              *unauthorized*|*denied*|*forbidden*|*"incorrect username"*|*"authentication failed"*|*401*|*403*) reason="registry rejected authentication or access" ;;
+              *"no such host"*|*dial\ tcp*|*connection*|*network*|*dns*|*proxy*|*eof*) reason="network, DNS or proxy failure" ;;
+              *) reason="unclassified Docker failure" ;;
+            esac
+            echo "::error::DHI login failed (exit $status): $reason."
             exit 1
           fi
       - name: Verify access to pinned hardened manifests
         timeout-minutes: 3
         shell: bash
         run: |
+          if [[ ${DOCKER_CONFIG:-} != "$RUNNER_TEMP"/dhi.* || ! -d "$DOCKER_CONFIG" ||
+                ! -O "$DOCKER_CONFIG" || ! -r "$DOCKER_CONFIG" || ! -w "$DOCKER_CONFIG" || ! -x "$DOCKER_CONFIG" ]]; then
+            echo "::error::Temporary Docker configuration did not persist or is inaccessible."
+            exit 1
+          fi
+          # Docker may use a credential helper. Verify access with a fresh CLI process.
           refs=$(awk '($1 == "FROM" || $1 == "image:") && $2 ~ /^dhi[.]io\// {print $2}' \
             docker/hardened.runtime docker/compose.hardened.yml)
           while read -r ref; do
             [[ "$ref" =~ @sha256:[0-9a-f]{64}$ ]] || exit 1
             echo "Checking $ref"
-            docker buildx imagetools inspect "$ref" >/dev/null
+            if ! docker buildx imagetools inspect "$ref" >/dev/null 2>&1; then
+              echo "::error::Pinned manifest unavailable after login. Check DHI pull access and Docker credential retrieval."
+              exit 1
+            fi
           done <<< "$refs"
       - name: Recreate temporary infrastructure digests without rebuilding PostgreSQL
         timeout-minutes: 15
@@ -105,7 +141,10 @@ jobs:
         if: always()
         run: |
           if [[ ${DOCKER_CONFIG:-} == "$RUNNER_TEMP"/dhi.* ]]; then
-            docker logout dhi.io >/dev/null
+            if ! docker logout dhi.io >/dev/null 2>&1; then
+              echo "::error::Docker credential cleanup failed."
+              exit 1
+            fi
           fi
       - name: Hash evidence
         if: always()
