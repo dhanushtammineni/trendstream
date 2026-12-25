@@ -24,6 +24,10 @@ while read -r name ref; do
   echo "$id" > "evidence/$name.id"
   docker image inspect "$id" | jq '.[0] | {Id,RepoDigests,Created,Os,Architecture,Size,RootFS,user:.Config.User}' > "evidence/$name.build.json"
   if [[ $group == infrastructure ]]; then
+    if [[ $ref == *@sha256:* ]]; then
+      jq -e --arg digest "${ref##*@}" '.Os == "linux" and .Architecture == "amd64" and
+        any(.RepoDigests[]; endswith("@" + $digest))' "evidence/$name.build.json" >/dev/null || failed=1
+    fi
     jq -e '.RepoDigests | length > 0' "evidence/$name.build.json" >/dev/null || failed=1
     continue
   fi
@@ -88,5 +92,14 @@ while read -r name ref; do
     select(.Severity == "HIGH" or .Severity == "CRITICAL")] | length == 0)' \
     "evidence/$name.trivy.json" >/dev/null || failed=1
   jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' "evidence/$name.cdx.json" >/dev/null || failed=1
+  if [[ $name == monitoring-init ]]; then
+    jq -e --arg id "$(cat evidence/monitoring-init.id)" '
+      .ArtifactID == $id and .Metadata.OS.Family == "alpine" and
+      any(.Results[]?; .Class == "os-pkgs" and .Type == "alpine" and
+        any(.Packages[]?; .Name == "busybox" and (.Version | length > 0)))' \
+      evidence/monitoring-init.trivy.json >/dev/null || failed=1
+    jq -e 'any(.components[]?; .name == "busybox" and (.version | length > 0))' \
+      evidence/monitoring-init.cdx.json >/dev/null || failed=1
+  fi
 done < evidence/images.tsv
 exit "$failed"

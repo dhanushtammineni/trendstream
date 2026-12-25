@@ -1,5 +1,42 @@
 ﻿# M14 release review — HOLD
 
+## Release update for [run 51737889612](https://github.com/dhanushtammineni/trendstream/actions/runs/51737889612)
+
+Revision `8b762b5ace2781ca5b8f68b12fa2a1da27c9c99a`, attempt 1. All 130 manifest entries and 24 build, ID and report associations matched. Four inventories had zero walk errors. The integration, candidate monitoring and restore, hardening and sentiment checks passed on that revision. The earlier review below is historical.
+
+| High / critical rows | Original infrastructure | Hosted candidate | Proposed refresh |
+|---|---:|---:|---:|
+| Each of four core targets | 53 / 0 | same core job | pending |
+| PostgreSQL | 185 / 2 | 185 / 2 | pending |
+| Kafka including initializer, counted once | 89 / 10 | 89 / 11 | pending |
+| Redis | 13 / 0 | 13 / 0 | pending |
+| Grafana | 175 / 12 | 15 / 0 | pending |
+| Prometheus | 120 / 5 | 12 / 0 | pending |
+| PostgreSQL exporter | 53 / 1 | 6 / 0 | pending |
+| Redis exporter | 31 / 1 | 0 / 0 | pending |
+| Kafka exporter | 53 / 1 | 53 / 1 | pending |
+| Monitoring initializer | unknown | unknown | pending |
+
+### Dependency decisions
+
+- Keep digest-pinned Python 3.11.18 slim Trixie with the existing upgrade step. [Python 3.11](https://devguide.python.org/versions/) receives security maintenance through October 2027. Trivy supplied no fixed version for any of the 53 high rows per target. Track [util-linux](https://security-tracker.debian.org/tracker/source-package/util-linux) and [SQLite](https://security-tracker.debian.org/tracker/source-package/sqlite3). Bookworm would roll back the tested distribution and contradict the Trixie gate. Alpine uses musl and needs separate native wheel and CPU torch validation. Distroless would require an equivalent package inventory and pip validation path. No gate changes or CVE exclusions.
+- Keep [PostgreSQL 16](https://www.postgresql.org/support/versioning/) and [pgvector 0.8.7](https://github.com/pgvector/pgvector/blob/master/CHANGELOG.md) on Trixie. Registry metadata for pg16 now shows extension 1.0.0. Avoid a major extension or libc change on existing data. Refresh signed Debian packages and verify the restored extension and vector lookup. The two critical rows concern [libxml2](https://security-tracker.debian.org/tracker/source-package/libxml2) and the Go runtime in gosu. A package refresh may leave both outstanding.
+- Test Kafka 4.3.2 for both services. [Apache advisories](https://kafka.apache.org/community/cve-list/) and the hosted report identify fixes beyond 3.9.2. Refresh Alpine packages. Require the [upgrade procedure](https://kafka.apache.org/43/getting-started/upgrade/) on a disposable clone before any handoff. Check KRaft identity, metadata version, topic configuration, committed offsets, restart and replay. Do not finalize metadata or touch live volumes during review.
+- Retain [Redis 7.4](https://github.com/redis/redis/security) and Grafana 12.4.18. Refresh Alpine packages for BusyBox and OpenSSL. Preserve [Prometheus 3.13 LTS](https://prometheus.io/docs/introduction/release-cycle/), [PostgreSQL exporter 0.21.1](https://github.com/prometheus-community/postgres_exporter/releases) and Redis exporter 1.100.0. The first two still need upstream Go dependency fixes. Test [Kafka exporter 1.10.0](https://github.com/danielqsj/kafka_exporter/releases/tag/v1.10.0) for a newer build and removal of the default debug endpoint. Recheck metric labels and lag.
+- Replace standalone BusyBox with pinned Alpine 3.25 for the monitoring initializer. Require OS package detection, a versioned BusyBox record in both reports and matching image IDs. Only CHOWN is retained, with a read-only root and no network. Coverage remains unverified until the new run.
+
+### Review and manual deployment boundary
+
+After review and authorized push, run PR CI and dispatch Manual core evidence for the same SHA. The candidates job refreshes packages using pinned parents on a disposable hosted runner. Its loopback registry provides digest references shared by smoke and evidence collection. These references expire with the runner. Check bases.json, refreshed.json, image IDs, integration markers, inventories, SBOMs, scan reports and checksums. Package repositories change over time. Rebuilt artifacts require independent digest verification and new checks. No image has deployment approval.
+
+Use `docker/compose.azure.yml` after the base file only after clearance. Require a reviewed registry path in RELEASE_REPOSITORY with app, archive, ml, postgres, kafka and redis repositories, plus their six corresponding uppercase *_SHA256 variables containing 64 hex digits each. Use published manifest digests only. No external publishing occurs in this evidence workflow. Require a protected environment file with a unique URL-safe POSTGRES_PASSWORD, matching database URL if overridden, one exact HTTPS AUTH_ORIGIN, no optional profiles and a pre-provisioned operator login. Preserve project identity and named volumes. Verify offline backups and rollback, writable UID 10001 paths, host TLS proxy and firewall per [Azure checklist](m14/AZURE.md). The single host remains a single point of failure.
+
+Validate with `docker compose -f docker-compose.yml -f docker/compose.azure.yml config --quiet` and `config --images` using the same two files. Expect nine services, no builds, Python analytics and only a loopback dashboard port. Keep Spark and optional profiles off. Follow the staged startup below with the Azure override replacing compose.release.yml. Start live intake last. HOLD until all required gates pass, coverage is complete and the exact deployment digests are approved.
+
+---
+
+## Historical review for run 51732076039
+
 No approved deployable digest. No cloud changes, pushes, paid calls, dependency upgrades or risk exceptions. Preserve all 26 trials and 2,496,000 reconciled synthetic events. This review leaves historical results untouched.
 
 ## Evidence
