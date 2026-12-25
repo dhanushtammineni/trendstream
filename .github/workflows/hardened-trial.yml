@@ -1,0 +1,87 @@
+name: M14 hardened image trial
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: m14-hardened-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  trial:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11.9"
+      - name: Identify immutable inputs
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir evidence cache
+          echo "$GITHUB_SHA" > evidence/commit
+          docker compose version > evidence/compose
+          test "$(grep -cx 'FROM runtime AS app-deps' Dockerfile)" = 1
+          cat docker/hardened.runtime > evidence/hardened.Dockerfile
+          sed -n '/^FROM runtime AS app-deps$/,$p' Dockerfile >> evidence/hardened.Dockerfile
+          sha256sum Dockerfile docker/*.txt docker/hardened.runtime docker/*.sh docker-compose.yml \
+            docker/compose.*.yml tests/compose_smoke.py tests/pgvector_transfer.py > evidence/inputs.sha256
+          python -B tests/azure_config.py
+      - name: Recreate temporary infrastructure digests without rebuilding PostgreSQL
+        timeout-minutes: 15
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: bash docker/refresh.sh --hardened
+      - name: Transfer a synthetic dump between PostgreSQL distributions
+        timeout-minutes: 6
+        shell: bash
+        run: python -B tests/pgvector_transfer.py | tee evidence/transfer.log
+      - name: Build once and test the isolated stack
+        timeout-minutes: 30
+        run: |
+          python -B tests/compose_smoke.py --fresh --refreshed --hardened --monitoring --intelligence
+          echo passed > evidence/integration
+      - name: Check the same Python images including offline inference
+        if: always() && hashFiles('evidence/refreshed.json') != ''
+        timeout-minutes: 22
+        run: bash docker/collect_evidence.sh core
+      - name: Verify the infrastructure images used by the trial
+        if: always() && hashFiles('evidence/refreshed.json') != ''
+        timeout-minutes: 15
+        env:
+          COMPOSE_FILE: docker-compose.yml:docker/compose.candidates.yml:docker/compose.hardened.yml:evidence/refreshed.json
+        run: |
+          for file in images.tsv scanner.json; do
+            if test -f "evidence/$file"; then mv "evidence/$file" "evidence/core-$file"; fi
+          done
+          bash docker/collect_evidence.sh infrastructure
+      - name: Require image identity and OS package coverage for all new bases
+        if: always() && hashFiles('evidence/commit') != ''
+        run: |
+          for name in app archive ml dbt postgres grafana prometheus postgres-exporter kafka-exporter; do
+            jq -e --arg id "$(cat "evidence/$name.id")" '
+              .ArtifactID == $id and any(.Results[]?;
+              .Class == "os-pkgs" and (.Packages | length > 0))' \
+              "evidence/$name.trivy.json" >/dev/null
+          done
+      - name: Run existing dependency, CPU and severity checks
+        if: always() && hashFiles('evidence/ml.id') != ''
+        timeout-minutes: 15
+        shell: bash
+        run: |
+          python docker/verify_images.py app="$(cat evidence/app.id)" archive="$(cat evidence/archive.id)" \
+            ml="$(cat evidence/ml.id)" dbt="$(cat evidence/dbt.id)" 2>&1 | tee evidence/core.log
+      - name: Hash evidence
+        if: always()
+        run: |
+          cd evidence
+          sha256sum ./* > ../SHA256SUMS
+          mv ../SHA256SUMS .
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: hardened-${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 14

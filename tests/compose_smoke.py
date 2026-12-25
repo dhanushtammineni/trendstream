@@ -289,7 +289,11 @@ def main():
     parser.add_argument("--candidates", action="store_true", help="Use M14 infrastructure candidates")
     parser.add_argument("--intelligence", action="store_true")
     parser.add_argument("--fresh", action="store_true", help="Pull bases and rebuild without layer reuse")
+    parser.add_argument("--hardened", action="store_true", help="Hosted isolated DHI trial")
     args = parser.parse_args()
+    if args.hardened and (args.spark or not (args.fresh and args.refreshed and args.monitoring
+                                             and args.intelligence and os.getenv("GITHUB_ACTIONS") == "true")):
+        parser.error("Use the dedicated hosted hardened trial workflow")
     data = ROOT / "data"
     data.mkdir(exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="compose-test-", dir=data))
@@ -305,7 +309,9 @@ def main():
     env.update(COMPOSE_TEST_DIR=scratch.as_posix(), ANALYTICS_PROCESSOR="spark" if args.spark else "python")
     if args.monitoring:
         env.update(MONITORING_DATA_DIR=(scratch / "monitoring").as_posix(), GRAFANA_ADMIN_PASSWORD="compose-test")
-        env.update({f"{name}_IMAGE": f"trendstream-{name.lower()}:monitoring-test"
+        # The evidence collector verifies :local on the disposable trial runner.
+        tag = "local" if args.hardened else "monitoring-test"
+        env.update({f"{name}_IMAGE": f"trendstream-{name.lower()}:{tag}"
                     for name in ("APP", "ARCHIVE", "ML", "SPARK", "DBT")})
     env.update(RETENTION_MODE="preview", EXPIRE_PARQUET="0", KAFKA_RETENTION_MODE="preview",
                GITHUB_TOKEN="", GITHUB_REPOSITORIES="")
@@ -316,6 +322,8 @@ def main():
     ]
     if args.candidates or args.refreshed:
         command += ["-f", "docker/compose.candidates.yml"]
+    if args.hardened:
+        command += ["-f", "docker/compose.hardened.yml"]
     if args.refreshed:
         command += ["-f", "evidence/refreshed.json"]
     if args.spark:
@@ -344,6 +352,13 @@ def main():
         images = [config["services"][name]["image"] for name in services]
         subprocess.run(["docker", "image", "inspect", "--format", "{{index .RepoTags 0}} {{.Size}} bytes",
                         *sorted(set(images))], check=True)
+        if args.hardened:
+            # DHI creates the database but does not run docker-entrypoint-initdb.d.
+            # Only apply the fixture schema in this fresh project's private volume.
+            compose("up", "-d", "--wait", "--wait-timeout", "120", "postgres")
+            compose("exec", "-T", "postgres", "psql", "-X", "-v", "ON_ERROR_STOP=1",
+                    "-U", "trendstream", "-d", "trendstream", "-f", "/fixture/init.sql",
+                    "-f", "/fixture/semantic.sql")
         smoke(compose, spark=args.spark, monitoring=args.monitoring)
         if args.intelligence:
             intelligence_smoke(compose, monitoring=args.monitoring)

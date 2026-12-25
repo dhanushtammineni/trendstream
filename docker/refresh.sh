@@ -25,10 +25,17 @@ wait_for_registry() {
   return 1
 }
 wait_for_registry
+overrides=()
+services=(postgres redis kafka grafana monitoring-init)
+if [[ ${1:-} == --hardened ]]; then
+  overrides=(-f docker/compose.hardened.yml)
+  # The trial pulls the pinned pgvector and Grafana images directly.
+  services=(redis kafka monitoring-init)
+fi
 docker compose --env-file docker/ci.env -f docker-compose.yml -f docker/compose.candidates.yml \
-  --profile monitoring config --format json | jq '.services | map_values(.image)' > evidence/bases.json
+  "${overrides[@]}" --profile monitoring config --format json | jq '.services | map_values(.image)' > evidence/bases.json
 echo '{"services":{}}' > refreshed.tmp
-for service in postgres redis kafka grafana monitoring-init; do
+for service in "${services[@]}"; do
   base=$(jq -er --arg s "$service" '.[$s]' evidence/bases.json)
   [[ $base =~ @sha256:[a-f0-9]{64}$ ]]
   docker pull "$base"

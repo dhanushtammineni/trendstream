@@ -4,6 +4,35 @@
 
 ## Evidence and approval
 
+### Verified baseline and candidate trial
+
+[Run 51765479309](https://github.com/dhanushtammineni/trendstream/actions/runs/51765479309) at `98c129f5b94af61948aacb811f45cc1c2cd40d7f` failed the security gates. The three archive digests, 132 checksums, recorded inputs and 24 build IDs matched. Integration, source filtering, restore, four hardening probes, inventory walks and CPU sentiment inference passed. High / critical rows follow. Counts for the new trial are unknown.
+
+| Image | Original M14 | Run 51765479309 |
+|---|---:|---:|
+| App, archive, ML and dbt, each | 53 / 0 | 53 / 0 |
+| PostgreSQL | 185 / 2 | 85 / 1 |
+| Kafka including initializer | 89 / 10 | 0 / 0 |
+| Redis | 13 / 0 | 0 / 0 |
+| Monitoring initializer | unknown | 0 / 0 |
+| Grafana | 175 / 12 | 2 / 0 |
+| Prometheus | 120 / 5 | 12 / 0 |
+| Kafka exporter | 53 / 1 | 13 / 0 |
+| PostgreSQL exporter | 53 / 1 | 6 / 0 |
+| Redis exporter | 31 / 1 | 0 / 0 |
+
+The PostgreSQL helper rebuild removed the previous Go findings. Trivy provided no fixed versions for the remaining 27 distinct PostgreSQL advisories, including [CVE-2026-6653](https://security-tracker.debian.org/tracker/CVE-2026-6653) in libxml2, or the 16 distinct core advisories. Bookworm previously produced 87 high and two critical OS rows and Debian also lists its libxml2 as vulnerable. Alpine changes libc, wheel support and database collation behavior. Keep PostgreSQL 16, pgvector 0.8.7, CPython 3.11.18, the CPU wheel and pinned dependencies.
+
+**One bounded experiment after review.** Once the workflow is available on the default branch, dispatch `hardened-trial.yml` once at the reviewed revision. It has a 90-minute ceiling and no external publication. It uses [Docker Hardened Images](https://docs.docker.com/dhi/how-to/use/) with Debian 13 and the same target definitions. The Python development variant provides the package inventory tools required by existing checks. Its larger package set could introduce findings. The pinned monitoring builds test Grafana 12.4.18, Prometheus 3.17.0, Kafka exporter 1.12.0 and PostgreSQL exporter 0.21.1. Do not infer remediation from version strings. In particular, require fresh evidence for the embedded Tempo dependency in Grafana. The [Prometheus 3.13 LTS](https://prometheus.io/docs/introduction/release-cycle/) pin remains the baseline pending review. No monitoring services or Spark in Azure.
+
+The trial builds only the alternative core targets and refreshes the unchanged Kafka, Redis and initializer recipes because the previous runner-local artifacts are gone. It pulls pgvector and monitoring alternatives directly. Reject missing OS coverage, mismatched IDs, authentication failures, failed smoke checks or outstanding severity findings. Verify the uploaded hardened artifact, including integration, transfer, inference, inventories and SBOMs. Compare with the baseline before any promotion. If still blocked, wait for a relevant upstream change or a corrected test. Do not repeatedly rebuild identical inputs.
+
+The [pgvector variant](https://github.com/docker-hardened-images/catalog/blob/main/image/pgvector/guides.md) uses UID 70 and /var/lib/postgresql/16/data. Its entrypoint did not execute mounted initialization scripts in the local test. The isolated trial uses its own volume and applies the schema explicitly. The synthetic logical transfer passed with a rebuilt HNSW index, but never point this image at existing data. A production switch requires a separate disk, explicit schema and role migration, comparison of collations and indexes, a verified rollback and a reviewed production override. The deployment override has deliberately not been switched.
+
+Run 51765479309 produced temporary digests for Kafka `sha256:3da892e8fec45ad36608920422b05199bcab37afffcb3d7aee03638f44059080`, Redis `sha256:e1ff59f52133a48b77e36169863b1fef9b9befce11796824ff6ca37605e035dc` and PostgreSQL `sha256:4a140b69e30cf0339037306b6647917fe99fbf8525eb14193f5684b7f1672dce`. These are historical, not pullable release references. Six durable approved manifests remain mandatory.
+
+### Earlier evidence from run 51744337305
+
 [Run 51744337305](https://github.com/dhanushtammineni/trendstream/actions/runs/51744337305) failed at revision `954d0cd150a56733ef80e0e7115b3f83389a992c`. The two relevant archive hashes and all 85 manifest entries matched. The reported high / critical rows were 53 / 0 per app, archive and ML image, 114 / 2 for PostgreSQL and 0 / 0 for Kafka, its initializer and Redis. The original M14 baseline was 185 / 2 for PostgreSQL, 89 / 10 for Kafka and 13 / 0 for Redis. There are no fresh results for this change.
 
 The following runner-local manifest hashes are historical evidence only. The registry at 127.0.0.1:5050 expired with the job. Never use these as VM pull addresses or promote Docker configuration IDs.
@@ -17,6 +46,8 @@ The following runner-local manifest hashes are historical evidence only. The reg
 - Preserve the pinned Kafka and Redis parents and Alpine refresh. Re-run the manual evidence workflow and PR checks for the reviewed SHA. Require fresh integration, restart, replay, restore, hardening, inventory, SBOM, identity and severity checks. Check both Kafka services resolve to the same digest. The mandatory gates still apply.
 - PostgreSQL retains the same [supported major](https://www.postgresql.org/support/versioning/), Trixie libc, extension and data directory. Thirty rows concern Go 1.24.6 in gosu, including critical CVE-2025-68121. The hosted candidate builds [gosu 1.20](https://github.com/tianon/gosu/tree/29b939aa5bd4dc588af765b8248f6e39150d2565) with [Go 1.27.5](https://go.dev/doc/devel/release#go1.27.5) and checks privilege dropping. Confirm the compiler and scan results on the final binary. No improvement is assumed. The other 86 rows lacked a reported fix, including critical [libxml2 CVE-2026-6653](https://security-tracker.debian.org/tracker/CVE-2026-6653). Track Debian fixes. Do not switch the live data directory to musl or pgvector 1.x.
 - The official Python 3.11 slim Trixie tag still matches the pinned parent. [CPython 3.11](https://devguide.python.org/versions/) receives security maintenance through October 2027. All 53 rows are OS findings without reported fixed versions. Follow [util-linux](https://security-tracker.debian.org/tracker/source-package/util-linux) and [SQLite](https://security-tracker.debian.org/tracker/source-package/sqlite3). Bookworm regresses the tested distribution and fails the suite check. Alpine requires new musl wheels, including CPU torch. Distroless conflicts with the required package and pip checks. Keep the pinned dependencies and package upgrade step pending a verified replacement.
+### Publication requirements
+
 - Require six approved, durable Linux amd64 manifests with matching release evidence. Core CI uses GHCR names ending in -app, -archive and -ml. Existing evidence jobs do not publish the refreshed -postgres, -kafka or -redis artifacts. Arrange authorized publication of the tested bytes and verify the remote manifests against evidence. A rebuild needs a new verification cycle. Stop if any image is unavailable or has unresolved findings.
 
 ## Prepare the host after approval
