@@ -1,0 +1,18 @@
+{
+  "start": "2026-12-26 05:48:05.616406+00:00",
+  "checks": {
+    "verified_citations": 186,
+    "partial": 62,
+    "verified_rank_links": 500,
+    "python_term_hits_in_top_ten": 4
+  },
+  "period_totals": [578, 901, 1479],
+  "revenue": ["insufficient_evidence", 0, 0],
+  "unique": ["insufficient_evidence", 0, 0],
+  "before_revision": ["insufficient_evidence", 0, 0],
+  "term_fixture": "answered",
+  "bad_reference": "invalid_generation",
+  "no_context": "insufficient_evidence",
+  "disabled": "unavailable",
+  "end": "2026-12-26 05:48:06.070545+00:00"
+}

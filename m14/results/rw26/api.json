@@ -1,0 +1,333 @@
+{
+  "start": "2026-12-26T04:32:58.518875+00:00",
+  "filters": {
+    "github": 7,
+    "bluesky": 4690,
+    "hackernews": 53
+  },
+  "tests": [
+    {
+      "label": "snapshot",
+      "clients": 1,
+      "codes": {
+        "200": 50
+      },
+      "rps": 116.46,
+      "success_us": [
+        50,
+        6642,
+        10595,
+        50199
+      ],
+      "peak_used": 1,
+      "hits": 50,
+      "misses": 0
+    },
+    {
+      "label": "snapshot",
+      "clients": 10,
+      "codes": {
+        "200": 50
+      },
+      "rps": 80.33,
+      "success_us": [
+        50,
+        105325,
+        197770,
+        227635
+      ],
+      "peak_used": 5,
+      "hits": 50,
+      "misses": 0
+    },
+    {
+      "label": "snapshot",
+      "clients": 25,
+      "codes": {
+        "200": 50
+      },
+      "rps": 154.86,
+      "success_us": [
+        50,
+        111142,
+        222784,
+        243378
+      ],
+      "peak_used": 5,
+      "hits": 50,
+      "misses": 0
+    },
+    {
+      "label": "activity",
+      "clients": 1,
+      "codes": {
+        "200": 50
+      },
+      "rps": 249.24,
+      "success_us": [
+        50,
+        3924,
+        4901,
+        5202
+      ],
+      "peak_used": 1,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "activity",
+      "clients": 10,
+      "codes": {
+        "200": 50
+      },
+      "rps": 545.26,
+      "success_us": [
+        50,
+        17347,
+        24711,
+        28998
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "activity",
+      "clients": 25,
+      "codes": {
+        "200": 50
+      },
+      "rps": 574.19,
+      "success_us": [
+        50,
+        33017,
+        66627,
+        78090
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "workspace",
+      "clients": 1,
+      "codes": {
+        "200": 50
+      },
+      "rps": 197.32,
+      "success_us": [
+        50,
+        4986,
+        5891,
+        6162
+      ],
+      "peak_used": 1,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "workspace",
+      "clients": 10,
+      "codes": {
+        "200": 50
+      },
+      "rps": 507.55,
+      "success_us": [
+        50,
+        18522,
+        25482,
+        27347
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "workspace",
+      "clients": 25,
+      "codes": {
+        "200": 50
+      },
+      "rps": 510.16,
+      "success_us": [
+        50,
+        41524,
+        62984,
+        66900
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "reports",
+      "clients": 1,
+      "codes": {
+        "200": 50
+      },
+      "rps": 161.77,
+      "success_us": [
+        50,
+        5970,
+        7687,
+        9937
+      ],
+      "peak_used": 1,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "reports",
+      "clients": 10,
+      "codes": {
+        "200": 50
+      },
+      "rps": 424.95,
+      "success_us": [
+        50,
+        21967,
+        33152,
+        36334
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "reports",
+      "clients": 25,
+      "codes": {
+        "200": 50
+      },
+      "rps": 454.46,
+      "success_us": [
+        50,
+        47097,
+        64185,
+        102196
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "research",
+      "clients": 1,
+      "codes": {
+        "200": 50
+      },
+      "rps": 28.56,
+      "success_us": [
+        50,
+        33461,
+        41830,
+        48080
+      ],
+      "peak_used": 1,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "research",
+      "clients": 10,
+      "codes": {
+        "429": 44,
+        "200": 6
+      },
+      "rps": 195.65,
+      "success_us": [
+        6,
+        103349,
+        134733,
+        134733
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "research",
+      "clients": 25,
+      "codes": {
+        "429": 46,
+        "200": 4
+      },
+      "rps": 222.65,
+      "success_us": [
+        4,
+        98427,
+        187748,
+        187748
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "history",
+      "clients": 1,
+      "codes": {
+        "200": 50
+      },
+      "rps": 168.67,
+      "success_us": [
+        50,
+        5783,
+        6574,
+        7609
+      ],
+      "peak_used": 1,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "history",
+      "clients": 10,
+      "codes": {
+        "200": 50
+      },
+      "rps": 341.35,
+      "success_us": [
+        50,
+        27811,
+        39604,
+        40468
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    },
+    {
+      "label": "history",
+      "clients": 25,
+      "codes": {
+        "200": 50
+      },
+      "rps": 366.99,
+      "success_us": [
+        50,
+        58465,
+        88218,
+        115520
+      ],
+      "peak_used": 5,
+      "hits": 0,
+      "misses": 0
+    }
+  ],
+  "attributions": 83,
+  "report": {
+    "status": "insufficient_evidence",
+    "findings": 0,
+    "uncited": 0,
+    "statistics": [
+      {},
+      {
+        "recent_matches": false,
+        "finalized_matches": false
+      }
+    ]
+  },
+  "end": "2026-12-26T04:33:04.629037+00:00",
+  "history_events": 4750
+}
