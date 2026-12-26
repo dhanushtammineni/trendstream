@@ -1,0 +1,380 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<title>TrendStream · Bluesky activity snapshot</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152441;--muted:#5c6d87;--line:#e0e6ef;--blue:#1764e8;--teal:#008979;--violet:#8051d6;--orange:#d46423}
+body{margin:0;background:#f5f8fc;color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+button,select{font:inherit;color:inherit;cursor:pointer}
+button{padding:0;border:none;background:none;font-weight:600}
+button:hover{color:var(--blue)}
+:focus-visible{outline:3px solid #85b3ff;outline-offset:3px}
+[hidden]{display:none!important}
+.wrap{width:min(1240px,92%);margin:auto}
+header{background:white;border-bottom:1px solid var(--line)}
+.top,.row,.brand,nav,.action,.tag,.klabel,.period,.legend li,.segment,.switch,.dotlabel{display:flex;align-items:center}
+.top{height:74px;gap:58px}
+.brand{gap:10px;font-size:22px;font-weight:730;letter-spacing:-.9px}
+nav{gap:31px;height:100%}
+nav button{height:100%;color:var(--muted);position:relative;font-size:14px}
+nav button[aria-current]{color:var(--blue)}
+nav button[aria-current]:after{content:"";position:absolute;inset:auto 0 -1px;height:3px;background:var(--blue);border-radius:4px}
+.action{gap:8px;margin-left:auto;padding:9px 15px;background:white;border:1px solid #d3deee;border-radius:9px;box-shadow:0 2px 3px #15244105;font-size:13px}
+.action:hover{background:#f4f8ff}
+.ico{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.row{justify-content:space-between;gap:14px}
+.intro{padding:32px 0 23px}
+h1,h2,h3,p{margin:0}
+h1{font-size:32px;line-height:1.25;letter-spacing:-1.2px;font-weight:690}
+h2{font-size:18px;line-height:1.35;letter-spacing:-.45px;font-weight:670}
+h3{font-size:15px;font-weight:650}
+p,.sub,footer{color:var(--muted)}
+.sub{font-size:13px;margin-top:5px}
+.title{display:flex;gap:13px;align-items:center;flex-wrap:wrap}
+.tag{color:#795012;background:#fff4d9;border:1px solid #f4dfad;border-radius:20px;gap:6px;font-size:12px;font-weight:640;padding:4px 10px;white-space:nowrap}
+.tag .ico{width:14px;height:14px}
+.period{gap:9px;font-size:13px;color:#425777;font-weight:550}
+.period .ico{color:#75849b}
+.sep{height:15px;border-left:1px solid #c6d0df;margin:0 3px}
+.grid{display:grid;gap:18px}
+.kpis{grid-template-columns:repeat(4,1fr)}
+.card{background:white;border:1px solid var(--line);box-shadow:0 2px 4px #223d6904;border-radius:16px;min-width:0}
+.kpi{padding:19px 21px;text-align:left;transition:box-shadow .15s;position:relative}
+.kpi[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent);border-color:var(--accent)}
+.kpi:hover{color:var(--ink);border-color:var(--accent)}
+.klabel{gap:10px;font-size:14px;color:#475974;font-weight:580}
+.tile{display:grid;place-items:center;width:32px;height:32px;background:var(--tint);color:var(--accent);border-radius:9px;flex:none}
+.value{display:block;font-weight:675;font-size:clamp(27px,2.4vw,34px);letter-spacing:-1.2px;line-height:1.25}
+.kpi .row{margin:12px 0 4px;gap:6px}
+.spark{width:39%;max-width:113px;overflow:visible}
+.note{font-size:12px;font-weight:450;color:var(--muted)}
+.plots{grid-template-columns:minmax(0,1.98fr) minmax(325px,1fr);margin-top:18px}
+.panel{padding:23px 24px}
+.segment{gap:2px;background:#edf2f9;padding:4px;border-radius:9px;flex:none}
+.segment button{border-radius:6px;padding:5px 12px;font-size:12px;color:var(--muted)}
+.segment button[aria-pressed=true]{color:var(--blue);background:white;box-shadow:0 1px 4px #1b3c671a}
+.chart-card{display:flex;flex-direction:column}
+.chart{position:relative;flex:1;min-height:253px;margin:15px 0 4px;touch-action:pan-y}
+#trend{width:100%;height:100%;position:absolute;inset:0;overflow:visible}
+.chart text{font:12px "Segoe UI",sans-serif;fill:#63738d}
+.tip{position:absolute;pointer-events:none;background:#172c4c;color:white;box-shadow:0 3px 10px #15244118;padding:7px 11px;border-radius:8px;white-space:nowrap;font-size:12px}
+.chartfoot{border-top:1px solid #ecf0f6;padding-top:16px;display:flex;gap:21px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.chartfoot b{color:var(--ink);margin-left:4px;font-weight:650}
+.chartfoot span:last-child{margin-left:auto}
+.link{font-size:13px;color:var(--blue);white-space:nowrap}
+.link:hover{text-decoration:underline}
+.ring{display:grid;place-items:center;width:154px;height:154px;margin:17px auto 11px;position:relative}
+.ring svg{position:absolute;width:100%;height:100%;transform:rotate(-90deg)}
+.ring strong{font-size:25px;letter-spacing:-.8px;display:block;line-height:1.2}
+.center{text-align:center}
+.legend{margin:0;padding:0;list-style:none}
+.legend li{padding:5px 0;gap:10px;font-size:13px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:3px;flex:none}
+.legend b{margin-left:auto;font-weight:600}
+.legend small{width:47px;text-align:right;font-size:13px;color:var(--muted)}
+.sectiontitle{margin:27px 0 14px}
+.insights{grid-template-columns:repeat(3,1fr)}
+.insights .card{padding:20px 22px}
+.insights strong{display:block;font-size:26px;letter-spacing:-.8px;margin:7px 0 3px;font-weight:660}
+.insights p{font-size:13px}
+.eyebrow{color:#516685;letter-spacing:1.1px;font-size:11px;font-weight:700;text-transform:uppercase}
+footer{padding:24px 0 30px;font-size:12px}
+footer button{font-size:12px}
+.benchhead{margin:0 0 20px}
+.tablewrap{overflow:auto}
+table{width:100%;border-collapse:collapse;text-align:right;font-size:13px;white-space:nowrap}
+th,td{padding:14px 12px;border-bottom:1px solid #e9eef5}
+th{background:#f4f7fc;color:#536985;text-transform:uppercase;letter-spacing:.45px;font-size:11px}
+td:first-child,th:first-child{text-align:left;font-weight:620}
+td:first-child{min-width:165px}
+td:nth-child(2){position:relative;width:25%}
+.bar{height:6px;width:100%;background:#eef3fb;border-radius:6px;display:block;margin-top:5px}
+.bar i{display:block;height:100%;background:#3d83f5;border-radius:6px}
+.bad{color:#a74913;font-weight:650}
+.explain{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+.explain p,.read p{margin-top:9px;font-size:14px;line-height:1.65}
+.read{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.read h2{display:flex;gap:10px;align-items:center}
+.read h2 svg{color:var(--blue)}
+dialog{width:min(410px,94vw);padding:24px;border:none;border-radius:16px;color:var(--ink)}
+dialog::backdrop{background:#0e203c66}
+dialog .legend{margin-top:15px}
+dialog button{padding:4px;line-height:1}
+@media(max-width:1000px){.wrap{width:94%}.top{gap:34px}.panel,.kpi{padding:17px}.grid{gap:12px}.period{font-size:12px}.plots{grid-template-columns:minmax(0,1.75fr) minmax(280px,1fr)}.chartfoot{gap:8px}.spark{width:32%}.klabel{font-size:13px}}
+@media(max-width:815px){.intro{align-items:flex-start;flex-direction:column;gap:9px;padding:23px 0 18px}.kpis{grid-template-columns:1fr 1fr}.plots,.insights,.read,.explain{grid-template-columns:1fr}.wrap{width:92%}.period{flex-wrap:wrap}.top{gap:20px}nav{gap:16px}.chart{min-height:235px}.spark{width:42%}.languagebody{display:flex;align-items:center;gap:24px}.languagebody .legend{flex:1}.ring{flex:none;margin:15px 0}.chartfoot{gap:15px}}
+@media(max-width:670px){.top{flex-wrap:wrap;height:auto;gap:0;padding-top:14px}nav{order:3;width:100%;height:47px;justify-content:space-between;margin-top:4px}nav button{font-size:13px}.brand{font-size:20px}.action{font-size:12px;padding:7px 10px}.intro h1{font-size:26px}.title{gap:9px}.tag{font-size:11px;padding:3px 7px}.grid{gap:10px}.panel{padding:17px 15px}.kpi{padding:13px}.kpi .row{margin:10px 0 3px}.klabel{gap:6px;font-size:12px}.tile{width:25px;height:25px;border-radius:7px}.tile .ico{width:15px;height:15px}.note{font-size:11px}.value{font-size:24px}.spark{width:30%}.period{font-size:11px;gap:6px}.period .ico{width:15px}.chartfoot{font-size:12px;gap:10px}.chartfoot span:last-child{margin-left:0}.plots{margin-top:12px}.segment button{padding:5px 8px}h2{font-size:16px}.sub{font-size:12px}.chart{min-height:210px}.ring{width:121px;height:121px}.ring strong{font-size:21px}.languagebody{gap:12px;flex-direction:column}.languagebody .legend{width:100%}.ring{margin:14px 0 0}.legend li{font-size:13px}.sectiontitle{flex-wrap:wrap;gap:4px}.benchhead,footer.row{align-items:flex-start;flex-direction:column;gap:10px}.link{font-size:12px}.chart-card>div:first-child{align-items:flex-start}.chart-card h2{line-height:1.5}.read,.explain{gap:12px}.kpi .note{display:block;line-height:1.4}}
+@media(max-width:395px){.spark{display:none}.tag .ico{display:none}.kpi{padding:10px}.chart-card>div:first-child{flex-wrap:wrap;gap:6px}.period .sep{display:none}.period{gap:5px}.period .ico{display:none}}
+@media print{header nav,.action,.segment,.link,dialog,footer button{display:none}.wrap{width:100%}.card{break-inside:avoid}.plots{grid-template-columns:2fr 1fr}body{background:white;print-color-adjust:exact}}
+
+#studyPanel .card{margin-bottom:18px}
+#studyPanel p{line-height:1.55;margin:10px 0 0}
+.compare{display:grid;grid-template-columns:105px 1fr 90px 1fr 80px;align-items:center;gap:16px;margin-top:20px;font-size:14px}
+.track{display:flex;height:14px;border-radius:4px;background:#edf2f8;overflow:hidden}
+.track i{background:#1768ca}
+.track i.good{background:#098272}
+.track i.mid{background:#a5b7ce}
+.track i.bad{background:#ce543c}
+#studyPanel .dual{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:760px){
+.title{flex-wrap:wrap}nav{gap:4px}nav button{font-size:12px}
+.compare{grid-template-columns:1fr 1fr 86px;gap:10px}
+.compare b{grid-row:span 2}
+#studyPanel .dual{display:block}
+}
+</style>
+</head>
+<body>
+<svg style="display:none" xmlns="http://www.w3.org/2000/svg">
+<symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+<symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
+<symbol id="post" viewBox="0 0 24 24"><path d="M7 18 3 21V6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3Z M8 8h8m-8 5h5"/></symbol>
+<symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.8"/><path d="M2 20v-1a6 5 0 0 1 6-5h2a6 5 0 0 1 6 5v1m0-16a4 4 0 0 1 0 8m2 3q4 1 4 5"/></symbol>
+<symbol id="tag" viewBox="0 0 24 24"><path d="M3 4v8l9 9 9-9-9-9H4z"/><circle cx="8" cy="8" r="1"/></symbol>
+<symbol id="hash" viewBox="0 0 24 24"><path d="M10 3 6 21m12-18-4 18M4 9h17M3 15h17"/></symbol>
+<symbol id="close" viewBox="0 0 24 24"><path d="M5 5l14 14M5 19 19 5"/></symbol>
+</svg>
+<header>
+<div class="wrap top">
+<div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" fill="#1764e8" rx="10"/><g stroke="white" stroke-linecap="round" stroke-width="3.3" fill="none"><path d="M8 14v8m6.7-14v20m6.6-14v8M28 10v16"/></g></svg>TrendStream</div>
+<nav aria-label="Dashboard views"><button data-page="overview" aria-current="page">Overview</button><button data-page="study">AI study</button><button data-page="benchmarks">Benchmarks</button><button data-page="methods">Methodology</button></nav>
+<button class="action" id="export"><svg class="ico"><use href="#download"/></svg>Export CSV</button>
+</div>
+</header>
+<main class="wrap">
+<div class="row intro">
+<div class="title"><h1 id="heading">Bluesky activity</h1><span class="tag"><svg class="ico"><use href="#clock"/></svg>Snapshot — Not Live</span></div>
+<div class="period" id="period"><svg class="ico"><use href="#calendar"/></svg>26 Dec 2026<span class="sep"></span><span id="window">04:33:42 – 05:33:42 UTC</span></div>
+</div>
+<noscript>This offline snapshot contains 110,843 unique Bluesky posts and 43,274 distinct authors. Enable local JavaScript to explore the aggregate charts.</noscript>
+<section id="studyPanel" hidden>
+<article class="card panel"><h2>Claude and ChatGPT account for 36 of 44 mentions</h2>
+<p>Across 110,843 Bluesky posts, just 41 passed the English and product filters. Claude appeared in all 10 development matches. Use this hour to plan interviews, not to estimate adoption.</p></article>
+<article class="card panel"><h2>Share of selected mentions and post tone</h2>
+<p class="sub">Blue bars show share of 44 mentions. Tone counts run from <strong style="color:#098272">positive</strong> to neutral to <strong style="color:#bb4934">negative</strong> within each row.</p><div class="compare"><b>Claude</b><div class="track"><i style="width:47.72727%"></i></div><span>21 · 47.7%</span><div class="track"><i class="good" style="width:28.57143%"></i><i class="mid" style="width:71.42857%"></i><i class="bad" style="width:0.00000%"></i></div><span>6 / 15 / 0</span></div>
+<div class="compare"><b>ChatGPT</b><div class="track"><i style="width:34.09091%"></i></div><span>15 · 34.1%</span><div class="track"><i class="good" style="width:0.00000%"></i><i class="mid" style="width:66.66667%"></i><i class="bad" style="width:33.33333%"></i></div><span>0 / 10 / 5</span></div>
+<div class="compare"><b>Gemini</b><div class="track"><i style="width:9.09091%"></i></div><span>4 · 9.1%</span><div class="track"><i class="good" style="width:0.00000%"></i><i class="mid" style="width:75.00000%"></i><i class="bad" style="width:25.00000%"></i></div><span>0 / 3 / 1</span></div>
+<div class="compare"><b>Perplexity</b><div class="track"><i style="width:6.81818%"></i></div><span>3 · 6.8%</span><div class="track"><i class="good" style="width:0.00000%"></i><i class="mid" style="width:100.00000%"></i><i class="bad" style="width:0.00000%"></i></div><span>0 / 3 / 0</span></div>
+<div class="compare"><b>Copilot</b><div class="track"><i style="width:2.27273%"></i></div><span>1 · 2.3%</span><div class="track"><i class="good" style="width:0.00000%"></i><i class="mid" style="width:100.00000%"></i><i class="bad" style="width:0.00000%"></i></div><span>0 / 1 / 0</span></div>
+<p class="sub">One mention per brand per post. Multiple brands can share a post and its tone. Across 41 distinct posts, 6 were positive, 29 neutral and 6 negative. Mention share measures discussion only. It cannot establish market share.</p></article>
+<div class="dual"><article class="card panel"><h2>Discussion peaked in minutes 30–45</h2>
+<p class="sub">Distinct matching posts per 15 minutes from intake start</p><div style="display:grid;grid-template-columns:90px 1fr 25px;align-items:center;gap:12px;margin-top:15px">0–15 min<div class="track"><i style="width:43.75%"></i></div>7</div><div style="display:grid;grid-template-columns:90px 1fr 25px;align-items:center;gap:12px;margin-top:15px">15–30 min<div class="track"><i style="width:43.75%"></i></div>7</div><div style="display:grid;grid-template-columns:90px 1fr 25px;align-items:center;gap:12px;margin-top:15px">30–45 min<div class="track"><i style="width:100.0%"></i></div>16</div><div style="display:grid;grid-template-columns:90px 1fr 25px;align-items:center;gap:12px;margin-top:15px">45–60 min<div class="track"><i style="width:68.75%"></i></div>11</div><p>ChatGPT rose from 2 to 7 posts between the second and third intervals. All 3 Perplexity matches fell in the third.</p></article>
+<article class="card panel"><h2>What to investigate next</h2>
+<p>Development (10) led visual media (4), cost (3), search (3) and agents (2). These keyword groups overlap. Interview developers about coding workflows, then repeat with independent product filters because “code” also helps qualify Claude.</p>
+<p>Review the 5 negative ChatGPT matches for their actual target before escalating. Collect several days across time zones before comparing smaller brands.</p></article></div>
+<article class="card panel"><h2>How 125 name matches became 44</h2><p>After stripping links and handles, case-insensitive whole names including “Chat GPT” yielded 125 brand–post pairs. English metadata left 66. We kept ChatGPT, co-mentions and names with context such as AI, vendor or model terms. Ambiguous names can survive and implicit references can disappear.</p>
+<p>CardiffNLP Twitter RoBERTa scored up to 128 tokens per filtered post. The top label describes the entire text. Sarcasm, mixed views and repeated authors can distort comparisons. No independent human labels were used.</p></article>
+<article class="card panel"><h2>System architecture and load tests</h2><p>Jetstream and pollers → Kafka → Python or Spark → PostgreSQL → Redis and FastAPI → browser. Separate consumers feed Parquet → dbt/DuckDB and CPU embeddings → pgvector. This study reads the deduplicated Bluesky archive offline.</p>
+<p>Real intake averaged 30.88 deliveries/s across three feeds. Separate synthetic trials offered 1,000 events/s for 600 seconds. Including drain, Spark sustained 995.0/s versus Python at 628.9/s. Peak summed memory was 1,801.8 versus 42.9 MiB. These runs measure different workloads.</p></article></section>
+<section id="overview">
+<div class="grid kpis" id="cards" aria-label="Select a metric to chart"></div>
+<div class="grid plots">
+<article class="card panel chart-card">
+<div class="row"><div><h2 id="chartTitle">Post volume</h2><p class="sub" id="chartSub"></p></div>
+<div class="segment" id="intervals" aria-label="Chart detail"><button aria-pressed="true" data-n="1">1 min</button><button aria-pressed="false" data-n="5">5 min</button></div>
+</div>
+<div class="chart" id="chart" tabindex="0" role="group" aria-label="Volume chart. Use left and right arrow keys to inspect time bins."><svg id="trend" aria-hidden="true"></svg><div id="tooltip" class="tip" hidden></div></div>
+<div class="chartfoot" id="chartfoot" aria-live="polite"></div>
+</article>
+<article class="card panel">
+<div class="row"><h2>Post languages</h2><button class="link" id="allGroups">View all ↗</button></div>
+<p class="sub">Share of unique posts by language label</p>
+<div class="languagebody">
+<div id="ring" class="ring"></div>
+<ul id="languages" class="legend"></ul>
+</div>
+</article>
+</div>
+<div class="row sectiontitle"><h2>Engineering highlights</h2><button class="link" data-page="benchmarks">Explore benchmarks →</button></div>
+<div class="grid insights">
+<article class="card"><div class="eyebrow">Bluesky · Commit latency</div><strong id="latency"></strong><p>Median time from Jetstream timestamp to PostgreSQL commit return.</p></article>
+<article class="card"><div class="eyebrow">Three sources · Replay</div><strong id="replay"></strong><p>Duplicate inserts rejected in the isolated archive replay.</p></article>
+<article class="card"><div class="eyebrow">Semantic search · 1 client</div><strong id="search"></strong><p>95th percentile across 50 queries on 410 public documents.</p></article>
+</div>
+</section>
+<section id="benchmarks" hidden>
+<article class="card panel">
+<div class="row benchhead"><div><h2>Authenticated API performance</h2><p class="sub">Three-source dataset · 50 requests per route and concurrency level</p></div>
+<div class="segment" id="clients"><button data-n="1" aria-pressed="true">1 client</button><button data-n="10" aria-pressed="false">10 clients</button><button data-n="25" aria-pressed="false">25 clients</button></div></div>
+<div class="tablewrap"><table><thead><tr><th>Route</th><th>Successful req/s</th><th>p50 ms</th><th>p95 ms</th><th>p99 ms</th><th>HTTP 200</th><th>HTTP 429</th></tr></thead><tbody id="routes"></tbody></table></div>
+<p class="sub" id="results" aria-live="polite"></p>
+</article>
+<div class="explain">
+<article class="card panel"><h2>Research capacity</h2><p>At 25 clients, the two-slot research limit rejected 46 of 50 requests. Only four responses contributed to successful latency percentiles. The test recorded no timeouts.</p></article>
+<article class="card panel"><h2>How to read these numbers</h2><p>Requests ran in process using one authenticated session, real Redis and PostgreSQL. The test excluded network and browser overhead. Snapshot requests used a warmed cache. Successful throughput excludes rejected requests.</p></article>
+<article class="card panel"><h2>Three-source reconciliation</h2><p id="combined"></p></article>
+<article class="card panel"><h2>AI evaluation scope</h2><p>Search used CPU embeddings and pgvector. Relevance and sentiment accuracy await human review. Deterministic research produced 186 verified citations across 62 repetitions of one question, without an external language model.</p></article>
+</div>
+</section>
+<section id="methods" hidden>
+<div class="read">
+<article class="card panel"><h2><svg class="ico"><use href="#clock"/></svg>One hour of public activity</h2><p>Bluesky Jetstream delivered 110,844 post records between 04:33:42 and 05:33:42 UTC on 26 December 2026. The overview counts 110,843 distinct post records after keeping the first Kafka offset for each event ID.</p><p>This sample reflects one subscription. It cannot establish platform-wide activity or production capacity.</p></article>
+<article class="card panel"><h2><svg class="ico"><use href="#people"/></svg>Counting authors and time</h2><p>The hourly author count uses distinct account identifiers across the full hour. The chart counts distinct authors within each minute. Authors can appear in several minutes, so the five-minute view averages the five one-minute counts for this metric.</p><p>Other metrics sum across each bin. Bins start at the capture boundary and use producer timestamps. Time-axis labels omit seconds.</p></article>
+<article class="card panel"><h2><svg class="ico"><use href="#hash"/></svg>Languages and hashtags</h2><p>Language labels come from the post record. Regional variants share their base language. Missing and multiple labels have separate groups. Less common codes are combined into Other.</p><p>Each normalized hashtag counts once per post. A tagged post has at least one. The export contains aggregate counts only.</p></article>
+<article class="card panel"><h2><svg class="ico"><use href="#post"/></svg>Snapshot and privacy</h2><p>This file displays recorded totals. It makes no requests to Bluesky or TrendStream. It contains no post bodies, account identifiers, individual tags, vectors or credentials.</p><p>The portfolio demonstrates local engineering results. Deployment remains on hold. The interactive controls only change how the saved data is displayed.</p></article>
+</div>
+</section>
+<footer class="row"><span>TrendStream &nbsp; / &nbsp; Recorded snapshot &nbsp; · &nbsp; 26 Dec 2026</span><button data-page="methods">Data sources &amp; limitations →</button></footer>
+</main>
+<dialog id="groups" aria-labelledby="groupTitle"><div class="row"><h2 id="groupTitle">All language groups</h2><button id="dismiss" aria-label="Close dialog"><svg class="ico"><use href="#close"/></svg></button></div><ul class="legend" id="groupList"></ul></dialog>
+<script id="snapshot" type="application/json">{"api":{"activity":{"1":[249.19,3.868,4.952,5.416,50.0,0.0,0.0],"10":[552.54,17.441,23.556,26.502,50.0,0.0,0.0],"25":[580.93,36.574,53.003,66.658,50.0,0.0,0.0]},"history":{"1":[160.41,6.045,6.794,11.141,50.0,0.0,0.0],"10":[327.84,28.45,39.846,40.453,50.0,0.0,0.0],"25":[353.39,58.978,97.085,119.132,50.0,0.0,0.0]},"reports":{"1":[163.46,5.838,8.032,10.123,50.0,0.0,0.0],"10":[368.25,25.145,36.316,43.236,50.0,0.0,0.0],"25":[432.76,48.136,83.949,108.89,50.0,0.0,0.0]},"research":{"1":[9.74,96.06,152.307,188.886,50.0,0.0,0.0],"10":[10.26,141.965,229.842,229.842,6.0,44.0,0.0],"25":[10.33,124.248,263.683,263.683,4.0,46.0,0.0]},"search":{"1":[45.85,20.058,33.066,43.721,50.0,0.0,0.0],"10":[62.31,142.688,217.404,244.564,50.0,0.0,0.0],"25":[65.84,345.122,377.13,406.873,50.0,0.0,0.0]},"snapshot":{"1":[152.23,6.39,7.258,10.292,50.0,0.0,0.0],"10":[120.03,49.532,132.096,150.819,50.0,0.0,0.0],"25":[171.22,109.804,142.916,152.751,50.0,0.0,0.0]},"workspace":{"1":[174.15,5.475,7.452,7.799,50.0,0.0,0.0],"10":[408.7,22.406,32.104,36.017,50.0,0.0,0.0],"25":[468.9,44.262,67.283,75.48,50.0,0.0,0.0]}},"authors":43274,"combined":[111175,111174,500],"languages":{"Chinese":626,"Dutch":338,"English":54816,"French":590,"German":854,"Italian":136,"Japanese":17551,"Korean":1887,"Multiple":350,"Other":1322,"Portuguese":1528,"Spanish":1063,"Thai":262,"Unspecified":29520},"latency":[294,1145,2703],"minutes":[[1343,1229,151,591],[2457,1446,185,669],[1744,1407,173,668],[1965,1451,202,805],[1769,1461,217,1127],[1554,1392,188,975],[1704,1486,233,1072],[2653,1421,214,915],[1962,1446,206,819],[1751,1399,207,1056],[1651,1393,220,1338],[1685,1513,226,1035],[2590,1488,242,934],[1987,1424,190,787],[1658,1360,161,810],[1518,1369,162,737],[1565,1384,201,882],[2268,1395,159,768],[1839,1378,148,748],[1744,1297,158,781],[1494,1335,171,805],[1474,1332,185,716],[1494,1346,165,681],[2351,1287,141,622],[1751,1333,155,635],[1920,1391,173,659],[2538,2184,505,1953],[1968,1699,350,1396],[1693,1518,238,918],[2872,1466,197,718],[1588,1303,198,776],[1548,1401,224,818],[1519,1385,196,807],[2450,1388,193,706],[1832,1368,170,680],[1622,1356,189,739],[1540,1367,179,629],[1557,1375,215,702],[2135,1301,171,519],[1893,1300,188,554],[1767,1375,146,490],[1692,1377,221,777],[1533,1365,196,634],[1470,1314,154,387],[2164,1267,196,516],[2578,1265,176,587],[1889,1362,193,659],[1636,1278,167,665],[1409,1284,148,639],[1419,1287,182,708],[1787,1161,169,537],[1871,1346,156,549],[1627,1286,206,654],[1747,1236,164,577],[1512,1245,137,486],[1494,1247,158,605],[2782,1543,276,1145],[2537,1455,229,671],[1532,1231,163,524],[1751,1241,160,512]]}</script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const d=JSON.parse($("snapshot").textContent);
+const fmt=n=>n.toLocaleString("en-US",{maximumFractionDigits:1});
+const sum=a=>a.reduce((s,v)=>s+v,0);
+const columns=[0,1,2,3].map(i=>d.minutes.map(row=>row[i]));
+const totals=columns.map((c,i)=>i===1?d.authors:sum(c));
+const pct=n=>(n/totals[0]*100).toFixed(1)+"%";
+const start=Date.parse("2026-12-26T04:33:42.266Z");
+const time=(i,sec=false)=>new Date(start+i*60000).toISOString().slice(11,sec?19:16);
+const metrics=[
+ ["Unique posts","post","#1764e8","#e8f1ff","Post volume",fmt(totals[0]/3600)+" posts per second"],
+ ["Active authors","people","#008979","#def7f1","Author activity",(totals[0]/d.authors).toFixed(2)+" posts per author"],
+ ["Tagged posts","tag","#8051d6","#f0eaff","Tagged post volume",pct(totals[2])+" of unique posts"],
+ ["Hashtag uses","hash","#d46423","#fff0e4","Hashtag volume",(totals[3]/totals[2]).toFixed(2)+" per tagged post"]
+];
+let metric=0, interval=1, cursor=0, chartInfo, page="overview";
+function line(points){
+ let path="M"+points[0].join(",");
+ for(let j=1;j<points.length;j++){
+  let [x,y]=points[j-1],[a,b]=points[j],k=(a-x)*.34;
+  path+=" C"+(x+k)+","+y+" "+(a-k)+","+b+" "+a+","+b;
+ }
+ return path;
+}
+function spark(i,color){
+ const c=columns[i], series=Array.from({length:20},(_,j)=>sum(c.slice(j*3,j*3+3)));
+ const low=Math.min(...series),range=Math.max(...series)-low;
+ const path=line(series.map((v,j)=>[j*5,30-26*(v-low)/range]));
+ return '<svg class="spark" aria-hidden="true" viewBox="0 0 95 36"><defs><linearGradient id="s'+i+'" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".22"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></linearGradient></defs><path d="'+path+' L95,36 H0 Z" fill="url(#s'+i+')"/><path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="1.8"/></svg>';
+}
+$("cards").innerHTML=metrics.map(([name,icon,color,tint,title,note],i)=>
+ '<button class="card kpi" style="--accent:'+color+';--tint:'+tint+'" aria-pressed="'+(i===0)+'" aria-controls="chart"><span class="klabel"><span class="tile"><svg class="ico"><use href="#'+icon+'"/></svg></span>'+name+'</span><span class="row"><span class="value">'+fmt(totals[i])+'</span>'+spark(i,color)+'</span><span class="note">'+note+'</span></button>').join("");
+function setPressed(group,active){for(const b of $(group).children)b.setAttribute("aria-pressed",b===active)}
+Array.from($("cards").children).forEach((b,i)=>b.onclick=()=>{metric=i;setPressed("cards",b);draw()});
+function segment(id,fn){for(const b of $(id).children)b.onclick=()=>{setPressed(id,b);fn(+b.dataset.n)}}
+segment("intervals",n=>{interval=n;draw()});
+function draw(){
+ if(page!=="overview")return;
+ const W=$("chart").clientWidth,H=$("chart").clientHeight;
+ if(!W||!H)return;
+ const left=W<400?38:46,right=W-17,top=24,base=H-31;
+ const c=columns[metric],color=metrics[metric][2],n=c.length/interval;
+ const averaged=metric===1&&interval===5;
+ const series=Array.from({length:n},(_,j)=>sum(c.slice(j*interval,j*interval+interval))/(averaged?5:1));
+ const peak=Math.max(...series), peakIdx=series.indexOf(peak);
+ const step=[50,100,150,200,250,300,400,500,600,750,1000,1250,1500,2000,2500,3000,4000].find(s=>s*4>=peak);
+ const x=t=>left+t*(right-left)/60;
+ const points=series.map((v,j)=>[x((j+.5)*interval),base-(base-top)*v/(step*4)]);
+ const path=line(points);
+ $("chartTitle").textContent=metrics[metric][4];
+ $("chartSub").textContent=averaged?"Average active authors per minute in each bin":metrics[metric][0]+" per "+(interval===1?"minute":"5 minutes");
+ let g='<defs><linearGradient id="fade" x2="0" y2="1"><stop stop-color="'+color+'" stop-opacity=".24"/><stop offset="1" stop-color="'+color+'" stop-opacity=".015"/></linearGradient></defs>';
+ for(let i=0;i<=4;i++){
+  const y=base-(base-top)*i/4;
+  g+='<path d="M'+left+' '+y+' H'+right+'" stroke="#dae3ee" '+(i?'stroke-dasharray="4 4"':'')+'/><text x="'+(left-9)+'" y="'+(y+4)+'" text-anchor="end">'+fmt(i*step)+'</text>';
+ }
+ for(let t=0;t<=60;t+=W<450?15:10)g+='<text x="'+x(t)+'" text-anchor="middle" y="'+(base+23)+'">'+time(t)+'</text>';
+ const [px,py]=points[peakIdx];
+ g+='<path d="'+path+' L'+points[n-1][0]+','+base+' H'+points[0][0]+' Z" fill="url(#fade)"/><path d="'+path+'" fill="none" stroke="'+color+'" stroke-width="2.5" stroke-linecap="round"/>';
+ g+='<path d="M'+px+' '+py+' V'+base+'" stroke="'+color+'" opacity=".55" stroke-dasharray="4 4"/><circle cx="'+px+'" cy="'+py+'" r="5" fill="'+color+'" stroke="white" stroke-width="2"/>';
+ g+='<text x="'+Math.max(left+20,Math.min(px,right-18))+'" y="'+(py-11)+'" text-anchor="middle" style="font-weight:700;fill:'+color+'">'+fmt(peak)+'</text>';
+ g+='<g id="tracker" visibility="hidden"><path d="M0 0 V'+base+'" stroke="#8396ac" stroke-dasharray="3 3"/><circle r="5" fill="'+color+'" stroke="white" stroke-width="2"/></g>';
+ $("trend").setAttribute("viewBox","0 0 "+W+" "+H);
+ $("trend").innerHTML=g;
+ chartInfo={points,series,left,right};
+ cursor=peakIdx;
+ $("tooltip").hidden=true;
+ $("chartfoot").innerHTML='<span>Average <b>'+fmt(sum(series)/n)+'</b></span><span>Peak <b>'+fmt(peak)+'</b></span><span>Peak start <b>'+time(peakIdx*interval,true)+' UTC</b></span>';
+}
+function inspect(i){
+ const {points,series}=chartInfo;
+ cursor=Math.max(0,Math.min(points.length-1,i));
+ const [x,y]=points[cursor];
+ $("tracker").setAttribute("visibility","visible");
+ $("tracker").setAttribute("transform","translate("+x+" 0)");
+ $("tracker").lastElementChild.setAttribute("cy",y);
+ const tip=$("tooltip");
+ tip.textContent=time(cursor*interval,true)+" UTC · "+fmt(series[cursor]);
+ tip.hidden=false;
+ tip.style.left=Math.max(0,Math.min($("chart").clientWidth-tip.offsetWidth,x-tip.offsetWidth/2))+"px";
+ tip.style.top=Math.max(0,y-45)+"px";
+}
+function hideTip(){if($("tracker"))$("tracker").setAttribute("visibility","hidden");$("tooltip").hidden=true}
+$("chart").onpointermove=$("chart").onpointerdown=e=>{
+ if(!chartInfo)return;
+ let {left,right,points}=chartInfo;
+ inspect(Math.floor((e.clientX-$("chart").getBoundingClientRect().left-left)/(right-left)*points.length));
+};
+$("chart").onpointerleave=$("chart").onblur=hideTip;
+$("chart").onkeydown=e=>{
+ if(e.key==="Escape")hideTip();
+ if(e.key==="ArrowRight"||e.key==="ArrowLeft"){e.preventDefault();inspect(cursor+(e.key==="ArrowLeft"?-1:1))}
+};
+new ResizeObserver(draw).observe($("chart"));
+const colors=["#2168ea","#c3d1e6","#10aa9a","#8959df","#f19a4a"];
+const labels=Object.entries(d.languages).sort((a,b)=>b[1]-a[1]);
+const grouped=labels.slice(0,4).concat([["Remaining groups",sum(labels.slice(4).map(x=>x[1]))]]);
+function legend(rows){return rows.map(([label,n],i)=>'<li><span class="dot" style="background:'+colors[Math.min(i,4)]+'"></span>'+label+'<b>'+fmt(n)+'</b><small>'+pct(n)+'</small></li>').join("")}
+$("languages").innerHTML=legend(grouped);
+$("groupList").innerHTML=legend(labels);
+let offset=0;
+const arcs=grouped.map(([name,n],i)=>{
+ const val=100*n/totals[0];
+ const circle='<circle r="64" cx="80" cy="80" pathLength="100" stroke="'+colors[i]+'" stroke-width="21" stroke-dasharray="'+(val-.45)+' '+(100-val+.45)+'" stroke-dashoffset="'+(-offset)+'" fill="none"><title>'+name+' · '+pct(n)+'</title></circle>';
+ offset+=val;
+ return circle;
+}).join("");
+$("ring").innerHTML='<svg viewBox="0 0 160 160" aria-hidden="true">'+arcs+'</svg><div class="center"><strong>'+pct(labels[0][1])+'</strong><span class="sub">'+labels[0][0]+'</span></div>';
+$("allGroups").onclick=()=>$("groups").showModal();
+$("dismiss").onclick=()=>$("groups").close();
+$("latency").textContent=d.latency[0]+" ms";
+$("search").textContent=d.api.search["1"][2].toFixed(2)+" ms";
+$("replay").textContent=d.combined[2]+" / "+d.combined[2];
+$("combined").textContent=fmt(d.combined[0])+" raw deliveries across Bluesky, Hacker News and GitHub produced "+fmt(d.combined[1])+" unique records. Both Kafka consumers drained to zero lag. The archive matched the ledger after deduplication.";
+const names={activity:"Intelligence activity",workspace:"Workspaces",reports:"Saved reports",history:"History",snapshot:"Snapshot",search:"Semantic search",research:"Research generation"};
+function bench(n){
+ let success=0;
+ const max=Math.max(...Object.values(d.api).map(x=>x[n][0]));
+ $("routes").innerHTML=Object.keys(names).map(key=>{
+  const [rate,p50,p95,p99,ok,limit]=d.api[key][n];
+  success+=ok;
+  return '<tr><td>'+names[key]+'</td><td>'+rate.toFixed(2)+'<span class="bar"><i style="width:'+rate/max*100+'%"></i></span></td><td>'+p50.toFixed(2)+'</td><td><b>'+p95.toFixed(2)+'</b></td><td>'+p99.toFixed(2)+'</td><td>'+ok+'</td><td class="'+(limit?"bad":"")+'">'+limit+'</td></tr>';
+ }).join("");
+ $("results").textContent=success+" of 350 requests succeeded at this concurrency. Percentiles include successful responses only.";
+}
+segment("clients",bench);
+bench(1);
+const views={study:["AI assistant discussion","04:33:42 – 05:33:42 UTC"],overview:["Bluesky activity","04:33:42 – 05:33:42 UTC"],benchmarks:["Backend benchmarks","05:34 – 05:35 UTC"],methods:["Methodology","Recorded in UTC"]};
+function show(){
+ page=Object.hasOwn(views,location.hash.slice(1))?location.hash.slice(1):"overview";
+ for(const id in views)$(id==="study"?"studyPanel":id).hidden=id!==page;
+ document.querySelectorAll("nav button").forEach(b=>{
+  if(b.dataset.page===page)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current");
+ });
+ $("window").textContent=views[page][1];$("heading").textContent=views[page][0];
+ $("export").hidden=page==="methods"||page==="study";
+ document.title="TrendStream · "+views[page][0]+" snapshot";
+ draw();window.scrollTo(0,0);
+}
+document.querySelectorAll("[data-page]").forEach(b=>b.onclick=()=>{location.hash=b.dataset.page;show()});
+window.addEventListener("hashchange",show);
+$("export").onclick=()=>{
+ let lines;
+ if(page==="overview")lines=["bin_start_utc,unique_posts,distinct_authors_in_minute,tagged_posts,hashtag_uses",...d.minutes.map((row,i)=>[new Date(start+i*60000).toISOString(),...row].join(","))];
+ else lines=["route,clients,successful_rps,p50_ms,p95_ms,p99_ms,http_200,http_429,timeouts",...Object.entries(d.api).flatMap(([route,series])=>Object.entries(series).map(([n,v])=>[route,n,...v].join(",")))];
+ const a=document.createElement("a");
+ a.download="trendstream-"+page+"-2026-12-26.csv";
+ a.href=URL.createObjectURL(new Blob([lines.join("\r\n")+"\r\n"],{type:"text/csv"}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+show();
+</script>
+</body>
+</html>

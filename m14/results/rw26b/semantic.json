@@ -1,0 +1,73 @@
+{
+  "start": "2026-12-26T05:34:39.337022+00:00",
+  "corpus": {
+    "bluesky": 200,
+    "github": 10,
+    "hackernews": 200
+  },
+  "tests": [
+    {
+      "label": "search",
+      "clients": 1,
+      "codes": {
+        "200": 50
+      },
+      "rps": 45.85,
+      "success_us": [
+        50,
+        20058,
+        33066,
+        43721
+      ],
+      "peak_used": 2
+    },
+    {
+      "label": "search",
+      "clients": 10,
+      "codes": {
+        "200": 50
+      },
+      "rps": 62.31,
+      "success_us": [
+        50,
+        142688,
+        217404,
+        244564
+      ],
+      "peak_used": 5
+    },
+    {
+      "label": "search",
+      "clients": 25,
+      "codes": {
+        "200": 50
+      },
+      "rps": 65.84,
+      "success_us": [
+        50,
+        345122,
+        377130,
+        406873
+      ],
+      "peak_used": 5
+    }
+  ],
+  "profile": {
+    "max_tokens": 128,
+    "preprocessing": "nfc-whitespace-v1",
+    "normalized": true
+  },
+  "ready": "2026-12-26T05:35:01.838535+00:00",
+  "end": "2026-12-26T05:35:04.491524+00:00",
+  "selected": {
+    "0": 26,
+    "1": 9,
+    "4": 1,
+    "3": 1,
+    "7": 1,
+    "2": 9,
+    "8": 2,
+    "5": 1
+  },
+  "retrieved": 500
+}

@@ -1,0 +1,22 @@
+{
+  "original_checksums": 13,
+  "synthetic_rag_fixture": "d31233d2e64ad7930da4dcfe9746e98d1d3a364c88d3c24b3a356ad6e830a498",
+  "canonical_synthetic_matches": {
+    "retrieval": "1088f2583224ae47edf120db0400cea505ebcce92cf52e4a52818f8b9a680255",
+    "sentiment": "14d149851c7e74680100ae31be8153bfcf3545958ee8caed7d8c8dcf8be08fbf",
+    "research": "b4c25f7fd3e97e834edc0ec6c705bf7845efb287d91a55ed5c1d525ae681f0c3",
+    "api": "763b2142e52967751549be1fc81b38aa38abff65668c9c55d0420a4647b36b81",
+    "routes": "940d6d74d03daf4c2fe05c2e7edf441e9368d9bedfedf59a7eb421cfc9bebe3f",
+    "schedule": "26b91b4bdd1dd34850d585cc57626e702742f9d9f2e53831618c2612637b9377",
+    "release24": "cdee9d36e0a7b5641e5859ee5857b07b1b7280e20d5aa0b948609ce1192e7381",
+    "quiet24": "b2f17a2ba2bc8c7c045a9ff978bd702584ef6121faff2882b6c0166afa1b36d4"
+  },
+  "original_script_matches": {
+    "api.py": false,
+    "cache.py": true,
+    "offline.py": false,
+    "resources.py": false,
+    "run.py": false
+  },
+  "combined_trial_checksums": 79
+}

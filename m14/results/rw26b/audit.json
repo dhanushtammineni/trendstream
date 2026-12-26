@@ -1,0 +1,203 @@
+{
+  "start": "2026-12-26 04:33:42.266366+00:00",
+  "finish": "2026-12-26 05:33:42.319403+00:00",
+  "reason": "timer",
+  "tasks": [
+    "CancelledError",
+    "CancelledError",
+    "NoneType",
+    "CancelledError",
+    "CancelledError"
+  ],
+  "counts": {
+    "processed": 111174,
+    "duplicates": 1
+  },
+  "metrics": {
+    "trendstream_processor_events_total{'engine': 'python', 'outcome': 'consumed'}": 111175.0,
+    "trendstream_processor_events_total{'engine': 'python', 'outcome': 'processed'}": 111174.0,
+    "trendstream_processor_events_total{'engine': 'python', 'outcome': 'duplicate'}": 1.0,
+    "trendstream_processor_offset_commit_failures_total{}": 0.0,
+    "trendstream_postgres_transaction_failures_total{'engine': 'python'}": 0.0,
+    "trendstream_ingestor_frames_total{'outcome': 'raw'}": 110844.0,
+    "trendstream_ingestor_frames_total{'outcome': 'malformed'}": 0.0,
+    "trendstream_ingestor_frames_total{'outcome': 'skipped'}": 100002.0,
+    "trendstream_ingestor_kafka_acks_total{'destination': 'raw'}": 110844.0,
+    "trendstream_ingestor_kafka_acks_total{'destination': 'dlq'}": 0.0,
+    "trendstream_ingestor_reconnections_total{}": 0.0,
+    "trendstream_ingestor_checkpoint_writes_total{}": 34723.0,
+    "trendstream_ingestor_checkpoint_failures_total{}": 0.0,
+    "trendstream_ingestor_checkpoint_recoveries_total{}": 0.0,
+    "trendstream_ingestor_checkpoint_candidates_total{}": 104491.0,
+    "trendstream_connector_events_total{'source': 'github', 'outcome': 'edit'}": 13.0,
+    "trendstream_connector_events_total{'source': 'github', 'outcome': 'fetched'}": 10.0,
+    "trendstream_connector_events_total{'source': 'github', 'outcome': 'normalized'}": 10.0,
+    "trendstream_connector_events_total{'source': 'github', 'outcome': 'published'}": 10.0,
+    "trendstream_connector_events_total{'source': 'github', 'outcome': 'success'}": 12.0,
+    "trendstream_connector_events_total{'source': 'hackernews', 'outcome': 'fetched'}": 365.0,
+    "trendstream_connector_events_total{'source': 'hackernews', 'outcome': 'normalized'}": 321.0,
+    "trendstream_connector_events_total{'source': 'hackernews', 'outcome': 'published'}": 321.0,
+    "trendstream_connector_events_total{'source': 'hackernews', 'outcome': 'success'}": 58.0,
+    "trendstream_archive_records_total{}": 111175.0,
+    "trendstream_archive_files_total{}": 122.0,
+    "trendstream_archive_write_failures_total{}": 0.0
+  },
+  "latency": {
+    "github_pre": [
+      7,
+      1568955,
+      3393955,
+      3393955
+    ],
+    "bluesky_window": [
+      110844,
+      294,
+      1145,
+      2703
+    ],
+    "hackernews_pre": [
+      46,
+      213412,
+      366133,
+      382106
+    ],
+    "hackernews_window": [
+      275,
+      44412,
+      77239,
+      86428
+    ],
+    "github_window": [
+      3,
+      153135,
+      484711,
+      484711
+    ]
+  },
+  "pg_growth": 50151424,
+  "min_free": {
+    "ram": 1543634944,
+    "c": 7166566400,
+    "k": 65863446528
+  },
+  "ram_total": 17008959488,
+  "peak_lag": {
+    "real.processor": 193,
+    "real.archive": 1723
+  },
+  "final_lag": {
+    "real.processor": 0,
+    "real.archive": 0
+  },
+  "cpu_mean": 6.3522306054960245,
+  "cpu_peak": 61.18908382066277,
+  "end_offset": 111175,
+  "parquet": 15930383,
+  "files": 122,
+  "watch": {
+    "matches": 1524,
+    "matched_posts": 1419,
+    "disagreements": 0
+  },
+  "eligible": {
+    "github": 10,
+    "bluesky": 38770,
+    "hackernews": 296
+  },
+  "sample": 410,
+  "rows": {
+    "github": 10,
+    "bluesky": 110844,
+    "hackernews": 321
+  },
+  "unique": {
+    "github": 10,
+    "bluesky": 110843,
+    "hackernews": 321
+  },
+  "window": {
+    "bluesky": 110843,
+    "hackernews": 275,
+    "github": 3
+  },
+  "peak_second": 346,
+  "offset_diff": 0,
+  "ledger_diff": 0,
+  "before": [
+    111174,
+    111174,
+    83156,
+    45878,
+    111534
+  ],
+  "after": [
+    111174,
+    111174,
+    83156,
+    45878,
+    111534
+  ],
+  "replay": [
+    0,
+    500
+  ],
+  "lo": "2026-12-26 03:00:00+00:00",
+  "hi": "2026-12-26 06:00:00+00:00",
+  "preview": {
+    "apply": false,
+    "cutoff": "2026-12-26T07:00:00+00:00",
+    "pending": false,
+    "sealed": 0,
+    "rejected": 0,
+    "hours_due": 4,
+    "finalized_through": null,
+    "batches": {
+      "bi_posts": 0,
+      "semantic_embeddings": 0,
+      "semantic_topic_runs": 0,
+      "active_users": 1000,
+      "ts_source_categories": 81,
+      "ts_source_minutes": 75,
+      "language_counts": 1000,
+      "hashtag_counts": 1000,
+      "post_counts": 73,
+      "bi_mentions_hourly": 0,
+      "bi_backfill_runs": 0,
+      "processed_events": 0,
+      "ts_history": 0,
+      "bi_anomalies": 0
+    },
+    "batch_limit": 1000,
+    "batch_full": true,
+    "estimated_rows": {
+      "bi_posts": 0,
+      "semantic_topic_runs": 0,
+      "bi_mentions_hourly": 0,
+      "semantic_embeddings": 0,
+      "processed_events": 100168,
+      "hashtag_counts": 33599,
+      "language_counts": 1575,
+      "post_counts": 73,
+      "active_users": 78205,
+      "ts_source_minutes": 62,
+      "ts_source_categories": 68,
+      "bi_backfill_runs": 0,
+      "bi_anomalies": 0,
+      "ts_history": 0
+    },
+    "estimated_batch_bytes": 691324,
+    "history_bytes": 16384,
+    "database_bytes": 83868695,
+    "ledger_bytes": 29425664,
+    "oldest_match": null,
+    "unverified_files": 0,
+    "files": 100,
+    "archive_candidate_bytes": 12992798
+  },
+  "history": {
+    "day": 111174,
+    "hour": 111174,
+    "month": 111174
+  },
+  "verified": "2026-12-26T05:34:07.148569+00:00"
+}
