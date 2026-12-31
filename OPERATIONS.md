@@ -1,10 +1,10 @@
-# TrendStream operations and milestone notes
+# TrendStream operations
 
 TrendStream aggregates Bluesky posts, Hacker News discussions and public GitHub
 activity in PostgreSQL. The live dashboard uses minute aggregates and the
 Intelligence dashboard compares watchlist revisions.
 
-[M13 accounts and workspaces](M13.md) adds sign-in, membership, business
+Accounts and workspaces provide sign-in, membership, business
 alerts, scheduled reports, saved research and preferences. Public signup is
 off by default. Sign in before using the analytics API, SSE or dashboard.
 The shared public-source stream feeds every workspace. Projects, watchlists,
@@ -48,11 +48,9 @@ files (api, offline, resources and run). Exact historical code reproduction
 remains unverified. Run `python -B -m m14.check_evidence` in the project
 environment with the original ignored artifacts available.
 
-The [M12 Research Assistant](M12.md) investigates a selected watchlist using
+The Research Assistant investigates a selected watchlist using
 read-only tools and returns findings linked to observations.
 
-**[Milestone 11 operations and verification](M11.md)** covers the v1 contract,
-optional connectors, migration, storage measurements and retention commands.
 The API limits recent evidence to 24 hours by default. Physical cleanup is opt-in.
 Review the recovery safeguards before shortening Kafka retention. Historical
 statistics are populated by the active retention worker.
@@ -72,8 +70,7 @@ docker compose exec dashboard python -m accounts.admin bootstrap alice
 
 For recurring intelligence, enable the `intelligence`, `signals` and `scheduler`
 profiles. Use **Inbox & settings** for workspace membership, alerts, schedules,
-saved reports and defaults. See [M13](M13.md) for roles, security settings,
-API examples, test evidence and migration steps. Keep external providers off
+saved reports and defaults. Keep external providers off
 unless authorized. Scheduled reports use deterministic M12 tools.
 
 Open [the dashboard](http://127.0.0.1:8000/) or
@@ -361,7 +358,7 @@ arrivals and can miss smaller or older discussions.
 
 The topic window is capped by `RAW_HOURS`. The semantic API and embedding
 worker use the shorter of that duration and `SEMANTIC_RETENTION_DAYS`.
-[M11 maintenance](M11.md) owns physical expiry of embeddings and topic runs.
+The retention worker owns physical expiry of embeddings and topic runs.
 
 The semantic store holds public source text, event identifiers, timestamps,
 and derived vectors. Keep the development API on loopback and restrict access
@@ -955,7 +952,7 @@ archived posts. The existing dashboard remains at [Live analytics](http://127.0.
 
 Owners and editors can configure Intelligence after signing in. The old
 local management flag has no effect. Seeded and pre-upgrade projects remain
-unassigned until a trusted administrator [assigns each project](M13.md#legacy-assignment).
+unassigned until a trusted administrator assigns each project to a workspace.
 Create projects directly in the dashboard for automatic workspace ownership.
 For CLI backfills of assigned watchlists, include `--space WORKSPACE_ID`.
 
@@ -998,7 +995,7 @@ Each entity is counted independently, including products with a configured paren
 
 ### Retention, replay and backfill
 
-[M11 retention](M11.md) replaces the independent Intelligence prune loop.
+The shared retention worker replaces the independent Intelligence prune loop.
 `RAW_HOURS` defaults to 24 and `HISTORY_DAYS` to 90. The old fact-day
 setting can further limit operator backfills. Revisions remain available.
 Increasing retention cannot restore deleted facts or roll back the write fence.
@@ -1276,7 +1273,7 @@ seeded anomaly with evidence. Node tests cover loading, empty, unavailable,
 insufficient-history and error states. Compose configuration and Prometheus
 configuration and rules passed validation.
 
-The follow-up [M11 verification](M11.md#local-verification-and-limits) passed
+The follow-up verification passed
 the cold connector build, both CI Compose suites and desktop/mobile browser
 checks. Live Grafana panels and model cache persistence across container
 recreation remain unverified. Original M10 logs remain under ignored
@@ -1398,5 +1395,4 @@ Run `.venv\Scripts\python.exe -B -m evaluation.research` for the offline suite.
 The local run matched 28/28 expected tool sets and outcomes, yielded findings
 for 21/28 questions and abstained for seven. It validated 100/100 citations
 and 100/100 selected numerical checks. Scripted provider replay passed 23/23
-eligible cases. These results measure fixture behavior. See [M12.md](M12.md)
-for verification commands, evidence boundaries and deferred real-provider work.
+eligible cases. These results measure fixture behavior.
