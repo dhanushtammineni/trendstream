@@ -1,0 +1,3 @@
+# Preserve exact bytes covered by rw26b.sha256 on all operating systems.
+rw26/* -text
+rw26b/* -text

@@ -1,6 +1,6 @@
 # TrendStream M14 release review · 24 December 2026
 
-**The remediated Python manifests have no known critical or high OSV matches. Deployment remains pending.** [All 54 groups and exact changes](SECURITY.md) · [Manual Azure checklist](AZURE.md) · [Reproduction](../M14.md)
+**The remediated Python manifests have no known critical or high OSV matches. Deployment remains pending.** [All 54 groups and exact changes](SECURITY.md) · [Manual Azure checklist](AZURE.md)
 
 ## December 24 verification
 
@@ -15,7 +15,7 @@
 
 ## December 23 measurements
 
-[Runbook](../M14.md) · [Live evidence](results/live-dec23/) · [Offline measurements](results/summary.json) · [Offline charts](results/charts.svg)
+[Live evidence](results/live-dec23/) · [Offline measurements](results/summary.json) · [Offline charts](results/charts.svg)
 
 ## Live evaluation · 09:26–12:01 UTC
 
@@ -171,7 +171,7 @@ The local legacy Bluesky Parquet schema has no separate source column. The scan 
 
 6,134 sampled bodies were empty. UTF-8 text size p50/p95/p99 was 80/302/720 bytes, excluding the envelope. First-language counts included English 74,467, Japanese 18,472, Korean 2,322 and Portuguese 2,049. The other bucket includes language codes outside the simple lowercase pattern. With fixed evaluation phrases rail, bus and transit, 174 posts matched (0.145%). The local Matcher loop took 1.193695 s excluding I/O, deduplication and sorting. This is a matcher microbenchmark. Actual workspace watchlists were unavailable. No controlled real-data Kafka or database replay occurred.
 
-25,982,702 Parquet bytes / 204,451 physical rows = 127.09 bytes/row. Assuming 100 physical rows/s continuously, unchanged text mix, compression and file packing, this implies 1.098 decimal GB/day or 32.94 GB/30 days for Parquet only. This is a static observed ratio, not measured incremental growth. Do not size Kafka, WAL, indexes, backups or pgvector from it. [M11](../M11.md) previously measured 73.3 ms for one maintenance pass and matching totals of 300 for minute and daily queries. M14 did not run dbt, preview expiration, purge anything or verify post-expiration preservation. Keep application retention in preview.
+25,982,702 Parquet bytes / 204,451 physical rows = 127.09 bytes/row. Assuming 100 physical rows/s continuously, unchanged text mix, compression and file packing, this implies 1.098 decimal GB/day or 32.94 GB/30 days for Parquet only. This is a static observed ratio, not measured incremental growth. Do not size Kafka, WAL, indexes, backups or pgvector from it. Earlier tests measured 73.3 ms for one maintenance pass and matching totals of 300 for minute and daily queries. M14 did not run dbt, preview expiration, purge anything or verify post-expiration preservation. Keep application retention in preview.
 
 ## API and sessions
 
@@ -247,7 +247,7 @@ Promtool accepted the configuration, found 12 rules and passed the supplied rule
 
 ## Resume and interview evidence
 
-Each entry references the principal run from the [runbook](../M14.md). Limit claims to the tested boundary.
+Each entry references the principal run. Limit claims to the tested boundary.
 
 | Role | Defensible statement | Evidence and timing |
 |---|---|---|

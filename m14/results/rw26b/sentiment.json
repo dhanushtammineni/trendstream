@@ -1,0 +1,11 @@
+{
+  "start": "2026-12-26 05:36:24.445901+00:00",
+  "end": "2026-12-26 05:36:46.951131+00:00",
+  "profile": "cardiffnlp/twitter-roberta-base-sentiment-latest@3216a57f2a0d9c45a2e6c20157c20c49fb4bf9c7:en128-v1",
+  "inference_seconds": 15.918045421999523,
+  "predictions": {
+    "negative": 58,
+    "neutral": 88,
+    "positive": 54
+  }
+}
